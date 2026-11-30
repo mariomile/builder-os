@@ -36,6 +36,10 @@
 //   node bos.mjs page                      write .builderos/index.html and STATUS.md: open decisions and what they block,
 //                                          in progress, next, done, with links to every document, design, demo and
 //                                          preview; the roadmap regenerates both
+//   node bos.mjs work [add|start|built|done|drop|handoff|import]
+//                                          the work list in .builderos/WORK.md: what is being done, next, built and
+//                                          never tried, and what waits on a person; handoff leaves the next session
+//                                          where this one stopped. With no subcommand, the board
 //   node bos.mjs map [slug]                a wayfinding map's destination, decisions so far, frontier, claimed and blocked
 //                                          tickets and the fog (.builderos/maps/{slug}/); every open map without a slug
 //   node bos.mjs grill [name]              a question log's next number, open questions, answers to ask again because
@@ -74,7 +78,7 @@ const BOS = path.join(ROOT, '.builderos');
 const INIT_DIR = path.join(BOS, 'initiatives');
 
 // The BuilderOS release this script belongs to, stamped on every gate record. Kept equal to package.json by a test.
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 const PHASES = ['Frame', 'Discover', 'Define', 'Ideate', 'Shape', 'Build', 'Ship', 'Learn'];
 const PHASE_SKILLS = ['problem-framing', 'research-methods', 'opportunity-mapping', 'ideation-methods', 'spec-writing', 'delivery-discipline', 'release-ops', 'outcome-review'];
 const ARTIFACTS = ['00-frame.md', '01-discovery.md', '02-definition.md', '03-solution-bet.md', '04-spec.md', '05-build-plan.md', '06-release.md', '07-outcome.md'];
@@ -1891,7 +1895,19 @@ function statusModel() {
   const problem = section(product, 'The Problem') ?? section(product, 'Problem');
   const goals = { purpose: gist(firstPara(section(product, 'Purpose'))), problem: gist(firstPara(problem)), who: gist(field(problem || '', 'Who has it')),
     northStar: gist(field(section(product, 'Business') || '', 'North Star')), updated: all.length ? day0(all[0].state.updated_at) : '' };
-  return { name, stage: productStage(product), env: environments(), decide, progress, roadmapNext, later, done, decided: decs.slice().reverse(), memory, logs, goals,
+  // The work list feeds every part: what a person holds or must try waits on them, doing is in progress, todo is next.
+  const w = loadWork();
+  const work = { doing: [], todo: [], has: !!w };
+  if (w) {
+    const { mine, toTry } = workWaits(w);
+    for (const x of mine) decide.push({ what: `#${x.n} ${x.what}`, blocks: nonEmpty(x.waits) ? x.waits : 'the work list', since: x.updated, anchor: 'work', file: WORK, who: x.who });
+    for (const x of toTry) decide.push({ what: `try #${x.n} ${x.what}${nonEmpty(x.try) ? `: ${x.try}` : ''}`, blocks: `#${x.n} is built and not done until someone tries it`, since: x.updated, anchor: 'work', file: WORK });
+    work.doing = w.open.filter((x) => x.status === 'doing');
+    work.todo = w.open.filter((x) => x.status === 'todo' && isAgent(x.who));
+    work.last = w.last;
+  }
+  if (w) memory.unshift(WORK);
+  return { name, stage: productStage(product), env: environments(), decide, progress, roadmapNext, later, done, decided: decs.slice().reverse(), memory, logs, goals, work,
     reviews: listFiles(path.join(BOS, 'reviews'), /\.md$/i, 0), stamp: `BuilderOS ${VERSION} on ${today}` };
 }
 
@@ -2008,14 +2024,16 @@ function writePage(quiet) {
 ${strip(c.i)}<dl>${c.thread && c.thread.building ? row('Building', [esc(c.thread.building)]) : ''}${c.thread && c.thread.why ? row('Why', [esc(c.thread.why)]) : ''}${c.thread && c.thread.done ? row('Done when', [esc(c.thread.done)]) : ''}${c.thread && c.thread.not ? row('Not', [esc(c.thread.not)]) : ''}${c.thread ? row('Now', [esc(c.thread.now)]) : ''}${c.thread && c.thread.last ? row('Last', [esc(c.thread.last)]) : ''}${c.goal && c.goal.target ? row('Goal', [esc(c.goal.target)]) : ''}${c.goal && c.goal.bet && !(c.thread && c.thread.building === c.goal.bet) ? row('Bet', [esc(c.goal.bet)]) : ''}${c.next && !c.closed ? row('Next', [esc(c.next)]) : ''}${c.learning ? row('Learned', [esc(c.learning)]) : ''}${c.failed && c.failed.length ? row('Gate', [`<span class="warn">gate ${c.phase} failed on ${esc(c.failed.join(', '))}</span>`]) : ''}${row('Documents', c.docs.map((p) => link(p)))}${row('Designs and prototypes', (c.visuals || []).map((p) => link(p)))}${row('Demo', (c.media || []).map((p) => link(p)))}${c.preview ? row('Try it', [urlOf(c.preview) ? `<a href="${esc(urlOf(c.preview))}">${esc(c.preview)}</a>` : esc(c.preview)]) : ''}${c.owner ? row('Owner', [esc(c.owner)]) : ''}${c.date && c.closed ? row('Closed', [esc(c.date)]) : ''}</dl>${detail(c.i)}</article>`;
   const at = (d) => (d.anchor ? `<a href="#${esc(d.anchor)}">${esc(d.what)}</a>` : esc(d.what));
   const decideHtml = m.decide.length ? `<div class="scroll"><table><thead><tr><th>Decision</th><th>Blocks</th><th>Since</th></tr></thead><tbody>${m.decide.map((d) => `<tr><td>${at(d)}</td><td>${esc(d.blocks)}</td><td>${esc(d.since || '')}</td></tr>`).join('')}</tbody></table></div>` : none('Nothing waits on a person.');
-  const nextItems = [...m.progress.map((c) => `<li><a href="#i-${esc(c.i.slug)}"><strong>${esc(c.title)}</strong></a>: ${esc(c.next)}</li>`), ...m.roadmapNext.map((r) => `<li><strong>${esc(r.what)}</strong> (roadmap)${r.why ? `: ${esc(r.why)}` : ''}${r.first ? `. First: ${esc(r.first)}` : ''}</li>`), ...m.later.map((l) => `<li>Later: ${esc(l)}</li>`)];
+  const wl = m.work.last;
+  const workNow = m.work.has ? `<div id="work">${wl ? `<p class="sub">Last session ${esc(wl.date)}${wl.by ? `, ${esc(wl.by)}` : ''}: ${esc(wl.did)}${wl.stopped ? ` Stopped at: ${esc(wl.stopped)}` : ''}</p>` : ''}${m.work.doing.length ? `<ul class="next">${m.work.doing.map((x) => `<li><strong>#${x.n} ${esc(x.what)}</strong>${x.who ? ` (${esc(x.who)})` : ''}${x.where ? ` · ${esc(x.where)}` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
+  const nextItems = [...m.work.todo.map((x) => `<li><strong>#${x.n} ${esc(x.what)}</strong>${x.waits ? `: waits on ${esc(x.waits)}` : ''}${x.where ? ` · ${esc(x.where)}` : ''}</li>`), ...m.progress.map((c) => `<li><a href="#i-${esc(c.i.slug)}"><strong>${esc(c.title)}</strong></a>: ${esc(c.next)}</li>`), ...m.roadmapNext.map((r) => `<li><strong>${esc(r.what)}</strong> (roadmap)${r.why ? `: ${esc(r.why)}` : ''}${r.first ? `. First: ${esc(r.first)}` : ''}</li>`), ...m.later.map((l) => `<li>Later: ${esc(l)}</li>`)];
   const decisionDocs = m.decided.map((d) => doc(path.join(BOS, 'decisions', `${d.name}.md`), `${d.name}${d.date ? ` (${d.date})` : ''}`, `adr-${d.name}`)).join('');
   const logs = m.logs.map((l) => doc(path.join(ROOT, l.file), `Question log: ${l.title}`, `log-${l.name}`)).join('');
   const cell = (label, text) => (text ? `<div><p class="label">${label}</p><p>${esc(text)}</p></div>` : '');
   const product = [cell('Problem', m.goals.problem), cell('Who has it', m.goals.who), cell('North Star', m.goals.northStar || (m.goals.problem ? 'Not chosen yet: the first product review sets it' : ''))].join('');
   const goalCards = [...m.progress.filter((c) => !c.paused), ...m.done.map((d) => ({ ...d, closed: true }))].filter((c) => c.goal && (c.goal.metric || c.goal.target || c.goal.bet || c.goal.risk)).map((c) => `<article><header><h3><a href="#i-${esc(c.i.slug)}">${esc(c.title)}</a></h3><span class="pill">${c.closed ? 'done' : `phase ${c.phase}`}</span></header><dl style="margin-top:12px">${c.goal.metric ? row('Metric', [esc(c.goal.metric)]) : ''}${c.goal.baseline || c.goal.target ? row('Target', [`<span class="target">${esc(c.goal.baseline || '?')} <span class="arrow">→</span> <strong>${esc(c.goal.target || '?')}</strong></span>`]) : ''}${c.goal.bet ? row('Bet', [esc(c.goal.bet)]) : ''}${c.goal.risk ? row('Riskiest', [esc(c.goal.risk)]) : ''}</dl></article>`).join('');
   const goalsHtml = `${product ? `<div class="goals">${product}</div>` : ''}${goalCards ? `<h4 class="label">What each initiative is trying to move</h4>${goalCards}` : ''}` || none('No goal written yet: PRODUCT.md has no Purpose or Problem, and no initiative has a success metric.');
-  const counts = [['decisions', 'Open decisions', m.decide.length], ['progress', 'In progress', m.progress.length], ['next', 'Next', nextItems.length], ['done', 'Done', m.done.length], ['memory', 'Project memory', null]];
+  const counts = [['decisions', 'Open decisions', m.decide.length], ['progress', 'In progress', m.progress.length + m.work.doing.length], ['next', 'Next', nextItems.length], ['done', 'Done', m.done.length], ['memory', 'Project memory', null]];
   counts.unshift(['goals', 'Goals', null]);
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2068,7 +2086,7 @@ ${m.goals.purpose ? `<p class="lede">${esc(m.goals.purpose)}</p>` : ''}
 <nav>${counts.map(([id, label, n]) => `<a href="#${id}">${label}${n === null ? '' : ` <b>${n}</b>`}</a>`).join('')}<button type="button" data-open="1">Open all</button><button type="button" data-open="0">Close all</button></nav>
 <h2 id="goals"><span class="n">01</span>Goals</h2>${goalsHtml}
 <h2 id="decisions"><span class="n">02</span>Open decisions</h2>${decideHtml}
-<h2 id="progress"><span class="n">03</span>In progress</h2>${m.progress.map(card).join('\n') || none('Nothing open.')}
+<h2 id="progress"><span class="n">03</span>In progress</h2>${workNow}${m.progress.map(card).join('\n') || none('Nothing open.')}
 <h2 id="next"><span class="n">04</span>Next</h2>${nextItems.length ? `<ul class="next">${nextItems.join('')}</ul>` : none('Nothing planned: the roadmap has no Next.')}
 <h2 id="done"><span class="n">05</span>Done</h2>${m.done.map((d) => card({ ...d, closed: true })).join('\n') || none('No initiative closed yet.')}${decisionDocs ? `<h4 class="label">Decisions taken, newest first</h4>${decisionDocs}` : ''}
 <h2 id="memory"><span class="n">06</span>Project memory</h2>${m.memory.map((p) => doc(p)).join('')}${logs ? `<h4 class="label">Question logs outside an initiative</h4>${logs}` : ''}${m.reviews.length ? `<h4 class="label">Product reviews</h4>${m.reviews.map((p) => doc(p)).join('')}` : ''}
@@ -2100,11 +2118,14 @@ function statusMarkdown(m, href) {
   if (m.decide.length) out.push('| Decision | Blocks | Since |', '|----------|--------|-------|', ...m.decide.map((d) => `| ${d.file ? md(d.file, cell(d.what)) : cell(d.what)} | ${cell(d.blocks)} | ${d.since || ''} |`));
   else out.push('Nothing waits on a person.');
   out.push('', '## In progress', '');
+  const wl = m.work.last;
+  if (wl) out.push(`Last session ${wl.date}${wl.by ? `, ${wl.by}` : ''}: ${wl.did}${wl.stopped ? ` Stopped at: ${wl.stopped}` : ''}${wl.next ? ` Next: ${wl.next}` : ''}`, '');
+  if (m.work.doing.length) out.push(...m.work.doing.map((x) => `- **#${x.n} ${cell(x.what)}**${x.who ? ` (${x.who})` : ''}${x.where ? ` · ${x.where}` : ''}`), '');
   if (m.progress.length) out.push(...m.progress.flatMap((c) => [`- **${c.title}** (${c.track}, ${c.paused ? 'paused' : `phase ${c.phase} ${PHASES[c.phase]}`})${c.failed.length ? `: gate ${c.phase} failed on ${c.failed.join(', ')}` : ''}${c.owner ? `, ${c.owner}` : ''}${c.docs.length ? ` · ${c.docs.map((p) => md(p)).join(' · ')}` : ''}${c.preview ? ` · try it: ${c.preview}` : ''}`,
     ...(c.thread ? [c.thread.building && `  - Building: ${c.thread.building}`, c.thread.why && `  - Why: ${c.thread.why}`, c.thread.done && `  - Done when: ${c.thread.done}`, c.thread.not && `  - Not: ${c.thread.not}`, `  - Now: ${c.thread.now}`, c.thread.last && `  - Last: ${c.thread.last}`].filter(Boolean) : [])]));
   else out.push('Nothing open.');
   out.push('', '## Next', '');
-  const next = [...m.progress.map((c) => `- **${c.title}**: ${c.next}`), ...m.roadmapNext.map((r) => `- **${r.what}** (roadmap)${r.why ? `: ${r.why}` : ''}${r.first ? `. First: ${r.first}` : ''}`), ...m.later.map((l) => `- Later: ${l}`)];
+  const next = [...m.work.todo.map((x) => `- **#${x.n} ${x.what}**${x.waits ? `: waits on ${x.waits}` : ''}`), ...m.progress.map((c) => `- **${c.title}**: ${c.next}`), ...m.roadmapNext.map((r) => `- **${r.what}** (roadmap)${r.why ? `: ${r.why}` : ''}${r.first ? `. First: ${r.first}` : ''}`), ...m.later.map((l) => `- Later: ${l}`)];
   out.push(...(next.length ? next : ['Nothing planned: the roadmap has no Next.']), '', '## Done', '');
   out.push(...(m.done.length ? m.done.map((d) => `- **${d.title}**: ${d.outcome}${d.learning ? `. ${d.learning}` : ''}${d.date ? ` (${d.date})` : ''}`) : ['No initiative closed yet.']));
   if (m.decided.length) out.push('', 'Decisions taken:', '', ...m.decided.map((d) => `- ${md(path.join(BOS, 'decisions', `${d.name}.md`), d.name)}${d.date ? ` (${d.date})` : ''}`));
@@ -2993,20 +3014,31 @@ function brief() {
   const local = readJSON(path.join(BOS, 'local.json'));
   if (local && local.context) { try { const { context: _, ...rest } = local; writeJSON(path.join(BOS, 'local.json'), rest); } catch { /* the line stays short until it changes */ } }
   const lines = [];
+  const w = loadWork();
+  const askedRound = active && openRound(active.state);
+  if (w) lines.push(...workLines(w, askedRound ? `the round asked ${String(askedRound.at).slice(0, 10)} on ${active.state.title || active.slug}` : ''));
   if (!active) {
     const open = all.filter((i) => (i.state.status || 'open') !== 'closed');
     lines.push(`${product}: ${open.length ? `${open.length} open initiatives and none active on this checkout; ask which one` : 'no open initiative; start one with initialization'}.`);
   } else {
     const s = active.state;
     const p = s.current_phase ?? 0;
-    lines.push(`${product} · ${s.title || active.slug} (${s.track || 'product'} track, cycle ${s.cycle || 1}): phase ${p} ${PHASES[p]}, ${lastGate(s)}${claimNote(s) ? `, ${claimNote(s)}` : ''}.`);
+    const head = `${product} · ${s.title || active.slug} (${s.track || 'product'} track, cycle ${s.cycle || 1}): phase ${p} ${PHASES[p]}, ${lastGate(s)}${claimNote(s) ? `, ${claimNote(s)}` : ''}`;
     const ov = overrides(s);
-    lines.push(ov.length ? `Overrides in force: phase ${ov.join('; phase ')}.` : 'No overrides.');
+    // With a work list the briefing opens on the work; the initiative is one line, its next step folded in.
     const ap = appetite(active);
-    if (ap) lines.push(`${ap.line}.`);
-    const dec = decisions();
-    if (dec.length) lines.push(`Latest decision: ${dec[dec.length - 1].name}.`);
-    lines.push(`Next: ${nextStep(active)}.`);
+    if (w) {
+      lines.push(`${head}; next on it: ${nextStep(active)}.`);
+      if (ov.length) lines.push(`Overrides in force: phase ${ov.join('; phase ')}.`);
+      if (ap && ap.over) lines.push(`${ap.line}.`);
+    } else {
+      lines.push(`${head}.`);
+      lines.push(ov.length ? `Overrides in force: phase ${ov.join('; phase ')}.` : 'No overrides.');
+      if (ap) lines.push(`${ap.line}.`);
+      const dec = decisions();
+      if (dec.length) lines.push(`Latest decision: ${dec[dec.length - 1].name}.`);
+      lines.push(`Next: ${nextStep(active)}.`);
+    }
     const others = all.filter((i) => i !== active && (i.state.status || 'open') !== 'closed');
     if (others.length) lines.push(`Also open: ${others.map((i) => `${i.state.title || i.slug} (phase ${i.state.current_phase ?? 0}, ${i.state.status || 'open'})`).join('; ')}.`);
   }
@@ -3057,10 +3089,195 @@ function brief() {
   for (const i of all) if (rp.has(i.slug) && rp.get(i.slug) !== (i.state.current_phase ?? 0)) attention.push(`ROADMAP.md shows ${i.slug} at phase ${rp.get(i.slug)}, its state says ${i.state.current_phase}; regenerate with \`bos.mjs roadmap\``);
   for (const m of loadMaps()) { if (!m.done) lines.push(mapLine(m)); attention.push(...m.problems.map((pr) => `map ${m.slug}: ${pr}`)); }
   for (const l of loadGrillingLogs()) { const gl = grillLine(l); if (gl) lines.push(gl); attention.push(...l.problems.map((pr) => `question log ${l.name}: ${pr}`)); }
-  console.log(lines.slice(0, 6).join('\n'));
+  if (w) attention.push(...workAttention(w));
+  console.log(lines.slice(0, w ? 9 : 6).join('\n'));
   if (attention.length) console.log(`Attention: ${attention.join('; ')}.`);
   // The status page follows hand edits too (a question log, a decision file): the session start rewrites it.
   try { writePage(true); } catch { /* a read-only checkout still gets its briefing */ }
+}
+
+// ---------- work list ----------
+
+// .builderos/WORK.md: every piece of work on the product, one row each, kept by `bos.mjs work`. ROADMAP.md says where
+// the product goes and the initiatives hold the reasoning; this file says what is being done, what is next, what was
+// built and nobody tried yet, and what waits on a person. The briefing opens with it, so a session starts where the
+// last one stopped. Rows in Open are in the order they will be done; Closed holds done and dropped, newest first.
+const WORK = path.join(BOS, 'WORK.md');
+const WORK_STATUS = ['todo', 'doing', 'to try', 'done', 'dropped'];
+const WORK_COLS = ['#', 'What', 'Status', 'Who', 'Waits on', 'Where', 'Try', 'Updated'];
+const WORK_HEAD = `# WORK
+
+The work list: one row per piece of work, kept by \`bos.mjs work\` (add, start, built, done, drop, handoff). Open rows are in the order they will be done; reorder or edit a cell by hand. Something a person can try leaves \`to try\` only when a person tried it. ROADMAP.md says where the product goes; the initiatives hold the reasoning.
+`;
+const isAgent = (who) => !nonEmpty(who) || AGENT_NAME.test(String(who).trim());
+function loadWork() {
+  const md = read(WORK);
+  if (md === null) return null;
+  const rows = (sec, closed) => tableRows(section(md, sec)).filter((r) => /^\d+$/.test(r[0] || '')).map((r) => {
+    const it = Object.fromEntries(WORK_COLS.map((c, k) => [c, (r[k] || '').trim()]));
+    return { n: Number(it['#']), what: it.What, status: (it.Status || (closed ? 'done' : 'todo')).toLowerCase(), who: it.Who, waits: it['Waits on'], where: it.Where, try: it.Try, updated: it.Updated, closed };
+  });
+  const last = section(md, 'Last session');
+  const lastSession = last && nonEmpty(field(last, 'Did')) ? { date: (field(last, 'Date') || '').split('·')[0].trim(), by: field(last, 'By'), did: field(last, 'Did'), stopped: field(last, 'Stopped at'), next: field(last, 'Next'), branch: field(last, 'Branch') } : null;
+  const open = rows('Open', false);
+  const closed = rows('Closed', true);
+  const problems = [...open, ...closed].filter((x) => !WORK_STATUS.includes(x.status)).map((x) => `#${x.n} has status "${x.status}" (${WORK_STATUS.join(', ')})`);
+  return { md, open, closed, last: lastSession, problems };
+}
+const workCell = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ').trim();
+function saveWork(w) {
+  const row = (x) => `| ${x.n} | ${workCell(x.what)} | ${x.status} | ${workCell(x.who)} | ${workCell(x.waits)} | ${workCell(x.where)} | ${workCell(x.try)} | ${x.updated || ''} |`;
+  const head = `| ${WORK_COLS.join(' | ')} |\n|${WORK_COLS.map(() => '---').join('|')}|`;
+  const l = w.last;
+  const last = l ? `## Last session\n**Date:** ${l.date}${l.by ? ` · **By:** ${l.by}` : ''}\n${l.branch ? `**Branch:** ${l.branch}\n` : ''}**Did:** ${l.did}\n**Stopped at:** ${l.stopped || 'a clean point'}\n**Next:** ${l.next || 'the first open row'}\n\n` : '';
+  const closed = w.closed.slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated)) || b.n - a.n);
+  fs.writeFileSync(WORK, `${WORK_HEAD}\n${last}## Open\n${head}\n${w.open.map(row).join('\n')}${w.open.length ? '\n' : ''}\n## Closed\n${head}\n${closed.map(row).join('\n')}${closed.length ? '\n' : ''}`);
+}
+const today10 = () => new Date().toISOString().slice(0, 10);
+// What waits on a person: rows a person holds, rows waiting on one, and everything built that nobody tried.
+function workWaits(w) {
+  const mine = w.open.filter((x) => ['todo', 'doing'].includes(x.status) && !isAgent(x.who));
+  const toTry = w.open.filter((x) => x.status === 'to try');
+  return { mine, toTry };
+}
+const workName = (x, n = 90) => `#${x.n} ${gist(x.what, n).replace(/[.;:]$/, '')}`;
+const waitsOn = (x) => (nonEmpty(x.waits) ? ` (waits on ${gist(x.waits, 60).replace(/[.;:…]+$/, '')})` : '');
+function workLines(w, round) {
+  const lines = [];
+  const l = w.last;
+  const b = gitState();
+  if (l) lines.push(`Last session (${l.date}${l.by ? `, ${l.by}` : ''}): ${gist(l.did, 160)}${l.stopped && !/^a clean point$/.test(l.stopped) ? ` Stopped at: ${gist(l.stopped, 120)}` : ''}${b ? ` ${b}` : ''}`);
+  else if (b) lines.push(`No session handoff yet. ${b}`);
+  const doing = w.open.filter((x) => x.status === 'doing');
+  lines.push(doing.length ? `Doing: ${doing.slice(0, 3).map((x) => `${workName(x)}${nonEmpty(x.who) ? ` (${x.who})` : ''}`).join('; ')}${doing.length > 3 ? `; and ${doing.length - 3} more` : ''}.` : 'Doing: nothing in progress.');
+  const todo = w.open.filter((x) => x.status === 'todo' && isAgent(x.who));
+  const nextUp = l && nonEmpty(l.next) ? `${gist(l.next, 120)}; then ` : '';
+  lines.push(todo.length || nextUp ? `Next: ${nextUp}${todo.slice(0, 3).map((x) => `${workName(x)}${waitsOn(x)}`).join('; ') || 'nothing else queued'}.` : 'Next: nothing queued; add the next piece of work with `work add`.');
+  const { mine, toTry } = workWaits(w);
+  const bits = [];
+  if (round) bits.push(round);
+  if (mine.length) bits.push(mine.slice(0, 3).map((x) => `${workName(x)} (${x.who})`).join('; ') + (mine.length > 3 ? `; and ${mine.length - 3} more` : ''));
+  if (toTry.length) bits.push(`${toTry.length} built and never tried (${toTry.slice(0, 2).map((x) => workName(x, 50)).join('; ')}${toTry.length > 2 ? '; …' : ''})`);
+  if (bits.length) lines.push(`Waiting on you: ${bits.join('; ')}.`);
+  return lines;
+}
+// The branch and what is not committed: where the last session left the code.
+function gitState() {
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') return '';
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+  const dirty = (git('status', '--porcelain') || '').split('\n').filter((x) => x.trim() && !/\.builderos\/(index\.html|STATUS\.md|local\.json)$/.test(x)).length;
+  return branch ? `On ${branch}${dirty ? `, ${dirty} file${dirty === 1 ? '' : 's'} not committed` : ''}.` : '';
+}
+function workAttention(w) {
+  const out = [...w.problems.map((p) => `WORK.md: ${p}`)];
+  const now = Date.now();
+  const stale = w.open.filter((x) => x.status === 'doing' && validDate(x.updated) && (now - Date.parse(x.updated)) / DAY > 7);
+  if (stale.length) out.push(`${stale.map((x) => `#${x.n}`).join(', ')} doing for more than 7 days: still in progress, back to todo, or done`);
+  return out;
+}
+function workItem(w, n) {
+  const x = [...w.open, ...w.closed].find((i) => i.n === Number(n));
+  if (!x) die(`no row #${n} in WORK.md`);
+  return x;
+}
+function work() {
+  if (!fs.existsSync(BOS)) die('no .builderos/ here: initialize the project first');
+  const sub = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+  let w = loadWork();
+  if (!w) { if (!sub || sub === 'show') { console.log('No WORK.md yet: `work add "what"` starts it, `work import <file> --section "Heading"` brings in a list kept elsewhere.'); return; } fs.writeFileSync(WORK, WORK_HEAD); w = loadWork(); }
+  const now = today10();
+  const touch = (x) => { x.updated = now; };
+  const reopen = (x) => { if (x.closed) { w.closed = w.closed.filter((i) => i !== x); w.open.push(x); x.closed = false; } };
+  const close = (x) => { if (!x.closed) { w.open = w.open.filter((i) => i !== x); w.closed.push(x); x.closed = true; } };
+  // --top puts a row first; otherwise rows keep the order they were added in. Reorder by hand in the file.
+  const place = (x) => { if (flag('--top')) w.open = [x, ...w.open.filter((i) => i !== x)]; };
+  const fields = (x) => {
+    for (const [o, k] of [['--what', 'what'], ['--who', 'who'], ['--waits', 'waits'], ['--where', 'where'], ['--try', 'try']]) if (args.includes(o)) x[k] = opt(o) ?? '';
+  };
+  const say = (x, what) => console.log(`#${x.n} ${what}: ${gist(x.what, 100)}.`);
+  if (!sub || sub === 'show') {
+    const lines = workLines(w);
+    console.log(lines.join('\n'));
+    const { toTry } = workWaits(w);
+    if (toTry.length > 2) console.log(`To try: ${toTry.slice(0, 8).map((x) => `${workName(x, 60)}${nonEmpty(x.try) ? `: ${gist(x.try, 90)}` : ''}`).join('; ')}${toTry.length > 8 ? `; and ${toTry.length - 8} more in WORK.md` : ''}.`);
+    const att = workAttention(w);
+    if (att.length) console.log(`Attention: ${att.join('; ')}.`);
+    return;
+  }
+  if (sub === 'add') {
+    const what = args[2] && !args[2].startsWith('--') ? args[2] : opt('--what');
+    if (!nonEmpty(what)) die('work add needs what, in a few words: work add "Export to CSV" [--who person] [--waits "..."] [--where initiatives/x or PR #12] [--status doing] [--top]');
+    const status = (opt('--status') || 'todo').toLowerCase();
+    if (!['todo', 'doing', 'to try'].includes(status)) die('a new row is todo, doing or to try');
+    const n = Math.max(0, ...w.open.map((x) => x.n), ...w.closed.map((x) => x.n)) + 1;
+    const x = { n, what, status, who: opt('--who') || '', waits: opt('--waits') || '', where: opt('--where') || '', try: opt('--try') || '', updated: now, closed: false };
+    w.open.push(x); place(x); saveWork(w); say(x, `added as ${status}`);
+  } else if (sub === 'start') {
+    const x = workItem(w, args[2]); reopen(x); fields(x); x.status = 'doing'; touch(x); place(x); saveWork(w); say(x, 'doing');
+  } else if (sub === 'built') {
+    const x = workItem(w, args[2]); fields(x);
+    if (!nonEmpty(x.try)) die(`#${x.n} built: say how to try it (--try "the link, the screen and what to do, or the command")`);
+    reopen(x); x.status = 'to try'; touch(x); saveWork(w); say(x, 'built, to try');
+  } else if (sub === 'done') {
+    const x = workItem(w, args[2]);
+    const tried = opt('--tried-by'), noTry = opt('--no-try');
+    if (x.status === 'to try' || nonEmpty(x.try)) {
+      if (nonEmpty(tried)) { if (isAgent(tried)) die(`"${tried}" is the agent: a person tries it`); x.try = `tried: ${tried}${DATE_RE.test(tried) ? '' : ` ${now}`}`; }
+      else if (nonEmpty(noTry)) x.try = `nothing to try: ${noTry}`;
+      else die(`#${x.n} has something to try (${gist(x.try || 'built', 80)}): done needs --tried-by "who: what they saw", or --no-try "why there is nothing to try"`);
+    } else if (isAgent(x.who) && !nonEmpty(noTry) && !nonEmpty(tried)) die(`#${x.n}: if a person can see the result, mark it built with --try first; otherwise done needs --no-try "why there is nothing to try" (a refactor, a key handed over)`);
+    else if (nonEmpty(noTry)) x.try = `nothing to try: ${noTry}`;
+    else if (nonEmpty(tried)) x.try = `tried: ${tried}`;
+    x.status = 'done'; touch(x); close(x); saveWork(w); say(x, 'done');
+  } else if (sub === 'drop') {
+    const x = workItem(w, args[2]); const why = opt('--reason');
+    if (!nonEmpty(why)) die('work drop needs --reason: the reason survives the row');
+    x.status = 'dropped'; x.waits = ''; x.try = `dropped: ${why}`; touch(x); close(x); saveWork(w); say(x, 'dropped');
+  } else if (sub === 'handoff') {
+    const did = opt('--did');
+    if (!nonEmpty(did)) die('work handoff --did "what this session did" --stopped "where it stopped, what is half done" --next "the first move of the next session"');
+    const branch = git('rev-parse', '--is-inside-work-tree') === 'true' ? git('rev-parse', '--abbrev-ref', 'HEAD') : '';
+    w.last = { date: now, by: opt('--by') || '', did, stopped: opt('--stopped') || '', next: opt('--next') || '', branch };
+    saveWork(w); console.log(`Handoff written to ${rel(WORK)}: the next briefing opens with it.`);
+  } else if (sub === 'import') workImport(w, args[2]);
+  else die('work [show] | add "what" | start N | built N --try "how" | done N (--tried-by "who: what they saw" | --no-try "why") | drop N --reason "..." | handoff --did ... --stopped ... --next ... | import <file> --section "Heading" [--status todo|"to try"]');
+  try { writePage(true); } catch { /* the list is written; the page follows at the next state change */ }
+}
+// A list kept by hand elsewhere (a roadmap section, a TODO file) becomes rows: a table's rows, or its ### headings.
+function workImport(w, file) {
+  const sec = opt('--section');
+  if (!file || !sec) die('work import <file> --section "Heading" [--status todo|"to try"]: the rows of a table under that heading, or its ### headings');
+  const md = read(path.resolve(ROOT, file));
+  if (md === null) die(`${file} does not exist`);
+  const body = section(md, sec);
+  if (body === null) die(`no "## ${sec}" in ${file}`);
+  const status = (opt('--status') || 'todo').toLowerCase();
+  if (!['todo', 'doing', 'to try'].includes(status)) die('imported rows are todo, doing or to try');
+  const headerLine = body.split('\n').find((l) => /^\s*\|/.test(l));
+  const items = [];
+  if (headerLine) {
+    const head = headerLine.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().toLowerCase());
+    const col = (re) => head.findIndex((h) => re.test(h));
+    const cw = Math.max(0, col(/^(what|item|task|feature|title|gap)\b/)), ct = col(/try|test/), cr = col(/where|built|pr\b|initiative|link/), cb = col(/wait|block/), cy = col(/^(who|owner)\b/);
+    for (const r of tableRows(body)) if (nonEmpty(r[cw])) items.push({ what: r[cw], try: ct >= 0 ? r[ct] : '', where: cr >= 0 ? r[cr] : '', waits: cb >= 0 && !/^(nothing|none|—|-)$/i.test(r[cb]) ? r[cb] : '', who: cy >= 0 ? r[cy] : '' });
+  } else {
+    for (const b of body.split(/^###\s+/m).slice(1)) {
+      const title = b.split('\n')[0].replace(/^\d+[a-z]?[.)]\s*/i, '').replace(/^new:\s*/i, '').trim();
+      if (title) items.push({ what: title, try: '', where: '', waits: field(b, 'Waits on') || '', who: '' });
+    }
+  }
+  if (!items.length) die(`nothing to import under "## ${sec}": no table rows and no ### headings`);
+  const have = new Set([...w.open, ...w.closed].map((x) => normWords(x.what)));
+  let n = Math.max(0, ...w.open.map((x) => x.n), ...w.closed.map((x) => x.n));
+  let added = 0;
+  for (const it of items) {
+    const what = it.what.replace(/\*\*/g, '').trim();
+    if (have.has(normWords(what))) continue;
+    w.open.push({ n: ++n, what, status, who: it.who, waits: it.waits, where: it.where, try: it.try, updated: today10(), closed: false });
+    added++;
+  }
+  saveWork(w);
+  console.log(`Imported ${added} row${added === 1 ? '' : 's'} as ${status} from ${file} → ${sec}${items.length > added ? ` (${items.length - added} already listed)` : ''}. Cut that section to a pointer to WORK.md, so one place says where things stand.`);
 }
 
 // ---------- wayfinding maps ----------
@@ -3286,6 +3503,7 @@ function initProject() {
   for (const d of ['decisions', 'evidence', 'initiatives']) fs.mkdirSync(path.join(BOS, d), { recursive: true });
   const rm = path.join(BOS, 'ROADMAP.md');
   if (!fs.existsSync(rm)) fs.writeFileSync(rm, `# ROADMAP\n\n**Verified:** ${new Date().toISOString().slice(0, 10)}\n\n## Direction\nWritten from PRODUCT.md once it exists.\n\n## Now\n| Initiative | Track | Phase | Bet in one line | Folder |\n|------------|-------|-------|-----------------|--------|\n\n## Done\n| Initiative | Outcome | Learning | Date |\n|------------|---------|----------|------|\n`);
+  if (!fs.existsSync(WORK)) fs.writeFileSync(WORK, WORK_HEAD);
   const gi = path.join(ROOT, '.gitignore');
   const have = read(gi) || '';
   const add = ['.builderos/local.json', '.builderos/media/'].filter((l) => !have.split('\n').includes(l));
@@ -3778,6 +3996,8 @@ function doctor() {
   for (const f of ['PRODUCT.md', 'TECH.md', 'AGENTS.md']) add(fs.existsSync(path.join(ROOT, f)) ? 'ok' : f === 'AGENTS.md' ? 'warn' : 'fail', f, fs.existsSync(path.join(ROOT, f)) ? 'present' : f === 'AGENTS.md' ? 'missing: run agents-md so a new session finds the memory' : 'missing: project memory is incomplete');
   const agents = read(path.join(ROOT, 'AGENTS.md')) || '';
   if (agents) add(/builderos|\.builderos\//i.test(agents) ? 'ok' : 'warn', 'AGENTS.md block', /builderos|\.builderos\//i.test(agents) ? 'names BuilderOS' : 'no BuilderOS block: run agents-md');
+  const wk = loadWork();
+  add(wk ? (wk.problems.length ? 'warn' : 'ok') : 'warn', 'Work list', wk ? (wk.problems.length ? wk.problems.join('; ') : `${wk.open.length} open, ${wk.closed.length} closed${wk.last ? `, last handoff ${wk.last.date}` : ', no handoff yet'}`) : 'no .builderos/WORK.md: `work add` starts it, `work import <file> --section "Heading"` brings in a list kept elsewhere');
   if (read(path.join(BOS, 'state.json'))) add('fail', 'Schema', 'schema 1 state at .builderos/state.json: run `bos.mjs migrate`');
   for (const i of loadInitiatives()) {
     const name = `Initiative ${i.slug}`;
@@ -4119,6 +4339,7 @@ else if (cmd === 'doctor') doctor();
 else if (cmd === 'claim') claim();
 else if (cmd === 'round') round();
 else if (cmd === 'flows') flows();
+else if (cmd === 'work') work();
 else {
   console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
   process.exit(cmd ? 2 : 0);

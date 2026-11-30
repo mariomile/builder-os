@@ -2,6 +2,18 @@
 
 All notable changes to BuilderOS. Dates are the date the work landed on a branch, not a publication date.
 
+## [3.9.0] - 2026-11-30
+
+### Added: a project manager built in, the work list
+
+On a real run the list of what was done, in progress and to do lived in a roadmap written by hand (338 lines, with "to test", "to do" and "rows already done, to mark or drop" sections), while the briefing said only the phase of one initiative. Work runs by items and pull requests, most of them outside any initiative, and every new session rebuilt where things stood from git. Decided by Mario in the project thread: keep it simple and effective.
+
+- **`.builderos/WORK.md`, kept by `bos.mjs work`.** One row per piece of work: status (`todo`, `doing`, `to try`, `done`, `dropped`), who holds it (empty for the agent, a name for what only a person can do), what it waits on, where it lives (initiative, PR, branch), how to try it. `add`, `start`, `built --try`, `done`, `drop`, and `import` to bring in a list kept elsewhere (a table or its `###` headings). `init` creates it; `doctor` names its absence.
+- **Built is not done.** A row a person can see goes to `to try` with how to try it, and closes only with `--tried-by` naming a person and what they saw; work with nothing to see closes with `--no-try` and the reason.
+- **The handoff.** `work handoff --did --stopped --next` before a session ends; the next briefing opens with it, with the branch and the files not committed.
+- **The briefing opens on the work.** With a work list: last session, doing, next, what waits on you (your rows, an open round, everything built and never tried), then the active initiative in one line. The status page lists the same rows under open decisions and next. Attention names a row doing for more than a week.
+- **No new skill.** `using-builder-os` keeps the list (Procedure, step 5); formats in `references/memory-templates.md`, layout and briefing in the state schema.
+
 ## [3.8.0] - 2026-11-18
 
 ### Changed: an idea goes straight to building it well; discovery is asked for, not assumed

@@ -28,11 +28,11 @@ script_line=""
 if command -v node >/dev/null 2>&1; then
   script_command="node $(shell_quote "${PLUGIN_ROOT}/scripts/bos.mjs")"
   script_line="
-**BuilderOS script:** \`${script_command}\` from the user's project root, subcommands (brief, init, new, resume, reframe, jump, cover, upgrade, gate, record, run-check, evidence, review, round, claim, defer-review, watch, pace, roadmap, page, flows, map, grill, doctor, vendor, migrate)."
+**BuilderOS script:** \`${script_command}\` from the user's project root, subcommands (brief, init, new, resume, reframe, jump, cover, upgrade, gate, record, run-check, evidence, review, round, claim, defer-review, watch, pace, roadmap, page, flows, work, map, grill, doctor, vendor, migrate)."
 fi
 
 root_line="**BuilderOS installation root:** ${PLUGIN_ROOT}
-Resolve support paths (skills/, references/, scripts/) from this installation root, never the user's project. Run commands from the user's project so artifacts and state stay there. On Claude Code plugin skills and agents use the builder-os: namespace."
+Resolve support paths (skills/, references/, scripts/) from this installation root, never the user's project. Run commands from the user's project, where state lives. On Claude Code plugin skills and agents use the builder-os: namespace."
 
 # Outside a BuilderOS project the session gets two lines, not the router: the
 # plugin is installed per user and most sessions are not product work.
@@ -55,7 +55,7 @@ Inspect the project memory before lifecycle work; do not infer state from a fail
   else
     briefing="**Project memory briefing unavailable:** node is not on PATH. Read .builderos/ROADMAP.md and the active initiative's state.json before lifecycle work."
   fi
-  session_context="This project uses BuilderOS — The Operating System for Product Builders.
+  session_context="This project uses BuilderOS.
 
 ${briefing}
 
