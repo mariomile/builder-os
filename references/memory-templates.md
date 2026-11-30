@@ -34,7 +34,7 @@ The formats of the project files BuilderOS writes besides state: `ROADMAP.md`, `
 
 ## WORK.md
 
-The work list, one per checkout, written by `bos.mjs work` and readable by hand. Rows in Open are in the order they will be done; a person may reorder rows or edit a cell, keeping the table.
+The work list, one per checkout, written by the model (and by a person when they like) as the work moves; `bos.mjs` only reads it, for the briefing, the status page and its checks. Rows in Open are in the order they will be done; numbers never repeat. Keep the headings and the columns exact.
 
 ```markdown
 # WORK
@@ -61,7 +61,7 @@ The work list, one per checkout, written by `bos.mjs work` and readable by hand.
 | 1 | Export to CSV | done | | | PR #9 | tried: Dana: the file opens in Excel 2026-11-27 | 2026-11-27 |
 ```
 
-**Status** is `todo`, `doing`, `to try` (built, waiting for a person to try it), `done` or `dropped`. **Who** is empty for the agent and names the person for what only they can do (a key, an account, a decision); those rows, and every `to try`, are what waits on them. **Where** points at the initiative, the PR or the branch, never restates them. A row that a person can see leaves `to try` only with `--tried-by`; work with nothing to see closes with `--no-try` and the reason. One row per piece of work a session can finish or a person can do; an initiative's slices stay in its `PLAN.md`, and its row here points at it.
+**Status** is `todo`, `doing`, `to try` (built, waiting for a person to try it), `done` or `dropped`. **Who** is empty for the agent and names the person for what only they can do (a key, an account, a decision); those rows, and every `to try`, are what waits on them. **Where** points at the initiative, the PR or the branch, never restates them. A row that a person can see moves to Closed as `done` only with Try rewritten to `tried: {person}: what they saw {date}`; work with nothing to see closes with `nothing to try: {why}`; a dropped row keeps `dropped: {why}`. **Last session** is rewritten before every session ends. One row per piece of work a session can finish or a person can do; an initiative's slices stay in its `PLAN.md`, and its row here points at it.
 
 ## TECH.md
 

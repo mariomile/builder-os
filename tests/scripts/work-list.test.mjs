@@ -5,10 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-// The work list: one .builderos/WORK.md the script keeps, so the briefing says what is being done, what is next,
-// what was built and nobody tried, what waits on a person, and where the last session stopped.
+// The work list: .builderos/WORK.md, written by the model in a fixed format and read by the script, so the briefing
+// says what is being done, what is next, what was built and nobody tried, what waits on a person, and where the last
+// session stopped.
 const script = new URL('../../scripts/bos.mjs', import.meta.url).pathname;
 const fixture = new URL('../fixtures/acme', import.meta.url).pathname;
+const HEAD = '| # | What | Status | Who | Waits on | Where | Try | Updated |\n|---|---|---|---|---|---|---|---|';
+const today = new Date().toISOString().slice(0, 10);
+const WORK = (open, closed = '', last = '') => `# WORK\n\nThe work list.\n\n${last}## Open\n${HEAD}\n${open}\n\n## Closed\n${HEAD}\n${closed}\n`;
+const LAST = `## Last session\n**Date:** ${today} · **By:** Dana\n**Did:** Built the schedule form\n**Stopped at:** the cron job is half written\n**Next:** finish the cron job\n\n`;
 function project(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bos-work-'));
   fs.cpSync(fixture, root, { recursive: true });
@@ -20,73 +25,57 @@ function project(t) {
 }
 const ok = (r) => { assert.equal(r.status, 0, r.stderr); return r.stdout; };
 
-test('a row moves from todo to doing to built to done, and the briefing opens on the work', (t) => {
+test('the briefing opens on the work: last session, doing, next, what waits on the person', (t) => {
   const p = project(t);
-  ok(p.run('work', 'add', 'Export to CSV', '--where', 'initiatives/csv-export'));
-  ok(p.run('work', 'add', 'Give the reporting key', '--who', 'Dana', '--top'));
-  ok(p.run('work', 'start', '1'));
-  let brief = ok(p.run('brief'));
-  const lines = brief.split('\n');
-  assert.match(lines[0], /^Doing: #1 Export to CSV/, 'the work comes first');
-  assert.match(brief, /Waiting on you: #2 Give the reporting key \(Dana\)/);
-  assert.match(brief, /CSV export \(feature track, cycle 1\): phase 2 Define.*; next on it: /, 'the initiative is one line');
-  assert.doesNotMatch(brief, /^No overrides\./m);
-  const built = p.run('work', 'built', '1');
-  assert.equal(built.status, 2, 'built needs how to try it');
-  assert.match(built.stderr, /--try/);
-  ok(p.run('work', 'built', '1', '--try', 'open /reports and press Export'));
-  assert.match(ok(p.run('brief')), /1 built and never tried \(#1 Export to CSV\)/);
-  const agent = p.run('work', 'done', '1', '--tried-by', 'Claude');
-  assert.equal(agent.status, 2, 'the agent does not count as having tried it');
-  const bare = p.run('work', 'done', '1');
-  assert.equal(bare.status, 2);
-  assert.match(bare.stderr, /--tried-by/);
-  ok(p.run('work', 'done', '1', '--tried-by', 'Dana: the file opens in Excel'));
-  const md = p.read('.builderos/WORK.md');
-  assert.match(section(md, 'Closed'), /\| 1 \| Export to CSV \| done \|.*tried: Dana: the file opens in Excel \d{4}-\d{2}-\d{2}/);
-  assert.doesNotMatch(section(md, 'Open'), /Export to CSV/);
+  p.write('.builderos/WORK.md', WORK([
+    `| 4 | Scheduled exports | doing | | | initiatives/csv-export | | ${today} |`,
+    `| 6 | Give the reporting key | todo | Dana | | | | ${today} |`,
+    `| 7 | Team digests | todo | | CSV export | | | ${today} |`,
+    `| 3 | Slack delivery | to try | | | PR #14 | post to #test | ${today} |`,
+  ].join('\n'), '', LAST));
+  const lines = ok(p.run('brief')).split('\n');
+  assert.match(lines[0], /^Last session \(\d{4}-\d{2}-\d{2}, Dana\): Built the schedule form Stopped at: the cron job is half written/);
+  assert.match(lines[1], /^Doing: #4 Scheduled exports/);
+  assert.match(lines[2], /^Next: finish the cron job; then #7 Team digests \(waits on CSV export\)/);
+  assert.match(lines[3], /^Waiting on you: #6 Give the reporting key \(Dana\); 1 built and never tried \(#3 Slack delivery\)/);
+  assert.match(lines[4], /CSV export \(feature track, cycle 1\): phase 2 Define.*; next on it: /, 'the initiative is one line');
+  assert.match(ok(p.run('work')), /^Last session/);
 });
 
-test('work with nothing to try closes with the reason; a person\'s own row closes on their word', (t) => {
+test('done needs a person who tried it, or the reason there is nothing to try', (t) => {
   const p = project(t);
-  ok(p.run('work', 'add', 'Rename the reports module'));
-  ok(p.run('work', 'add', 'Sign the data agreement', '--who', 'Dana'));
-  assert.equal(p.run('work', 'done', '1').status, 2, 'agent work a person could see goes through to try first');
-  ok(p.run('work', 'done', '1', '--no-try', 'a rename, nothing changes on screen'));
-  ok(p.run('work', 'done', '2'));
-  assert.match(p.read('.builderos/WORK.md'), /nothing to try: a rename/);
-  assert.equal(p.run('work', 'drop', '3').status, 2);
-});
-
-test('the handoff opens the next briefing; a row doing for a week is named', (t) => {
-  const p = project(t);
-  ok(p.run('work', 'add', 'Scheduled exports', '--status', 'doing'));
-  ok(p.run('work', 'handoff', '--did', 'Built the schedule form', '--stopped', 'the cron job is half written', '--next', 'finish the cron job', '--by', 'Dana'));
+  p.write('.builderos/WORK.md', WORK('', [
+    `| 1 | Export to CSV | done | | | PR #9 | tried: Dana: the file opens in Excel ${today} | ${today} |`,
+    `| 2 | Rename the module | done | | | | nothing to try: a rename | ${today} |`,
+    `| 3 | Billing page | done | | | | open /billing | ${today} |`,
+    `| 5 | Digest mail | done | | | | tried: Claude ran it | ${today} |`,
+  ].join('\n')));
   const brief = ok(p.run('brief'));
-  assert.match(brief.split('\n')[0], /^Last session \(\d{4}-\d{2}-\d{2}, Dana\): Built the schedule form Stopped at: the cron job is half written/);
-  assert.match(brief, /^Next: finish the cron job; then /m);
-  p.write('.builderos/WORK.md', p.read('.builderos/WORK.md').replace(/\| \d{4}-\d{2}-\d{2} \|\n/, '| 2026-01-01 |\n'));
-  assert.match(ok(p.run('brief')), /#1 doing for more than 7 days/);
+  assert.match(brief, /#3 done with no "tried: \{person\}/);
+  assert.match(brief, /#5 tried by the agent: a person tries it/);
+  assert.doesNotMatch(brief, /#1[,\s]|#2[,\s]/);
 });
 
-test('a list kept by hand imports as rows, a table or its ### headings, without duplicates', (t) => {
+test('a row doing for a week, a wrong status and a row in the wrong table are named', (t) => {
   const p = project(t);
-  p.write('ROADMAP-old.md', `# Old\n\n## To test\n| What | Where it is built | How to try it | Blocked by |\n|---|---|---|---|\n| Scheduled exports | PR #12 | open /schedules | Nothing |\n| Slack delivery | PR #14 | post to #test | the Slack app |\n\n## To do\n### 1. Team digests\n**Waits on:** CSV export\n### 2. new: Billing\n`);
-  assert.match(ok(p.run('work', 'import', 'ROADMAP-old.md', '--section', 'To test', '--status', 'to try')), /Imported 2 rows as to try/);
-  assert.match(ok(p.run('work', 'import', 'ROADMAP-old.md', '--section', 'To do')), /Imported 2 rows as todo/);
-  assert.match(ok(p.run('work', 'import', 'ROADMAP-old.md', '--section', 'To do')), /Imported 0 rows.*2 already listed/);
-  const md = p.read('.builderos/WORK.md');
-  assert.match(md, /\| 1 \| Scheduled exports \| to try \|  \|  \| PR #12 \| open \/schedules \|/, '"Nothing" blocking leaves Waits on empty');
-  assert.match(md, /\| 2 \| Slack delivery \| to try \|  \| the Slack app \|/);
-  assert.match(md, /\| 3 \| Team digests \| todo \|  \| CSV export \|/);
-  assert.match(md, /\| 4 \| Billing \| todo \|/);
+  p.write('.builderos/WORK.md', WORK([
+    '| 1 | Scheduled exports | doing | | | | | 2026-01-01 |',
+    `| 2 | Slack | blocked | | | | | ${today} |`,
+    `| 3 | Billing | done | | | | nothing to try: x | ${today} |`,
+  ].join('\n')));
+  const brief = ok(p.run('brief'));
+  assert.match(brief, /#1 doing for more than 7 days/);
+  assert.match(brief, /WORK\.md: #2 has status "blocked"/);
+  assert.match(brief, /#3 in the wrong table/);
 });
 
 test('the status page shows what waits on a person and what is next from the work list', (t) => {
   const p = project(t);
-  ok(p.run('work', 'add', 'Export to CSV'));
-  ok(p.run('work', 'add', 'Give the reporting key', '--who', 'Dana'));
-  ok(p.run('work', 'add', 'Scheduled exports', '--status', 'to try', '--try', 'open /schedules'));
+  p.write('.builderos/WORK.md', WORK([
+    `| 1 | Export to CSV | todo | | | | | ${today} |`,
+    `| 2 | Give the reporting key | todo | Dana | | | | ${today} |`,
+    `| 3 | Scheduled exports | to try | | | | open /schedules | ${today} |`,
+  ].join('\n')));
   ok(p.run('page'));
   const html = p.read('.builderos/index.html');
   assert.match(html, /<a href="#work">#2 Give the reporting key<\/a>/);
@@ -95,18 +84,13 @@ test('the status page shows what waits on a person and what is next from the wor
   assert.match(p.read('.builderos/STATUS.md'), /- \*\*#1 Export to CSV\*\*/);
 });
 
-test('init starts an empty work list; without one the board says how to start', (t) => {
+test('init writes an empty work list in the format the briefing reads', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bos-work-init-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const run = (...a) => spawnSync(process.execPath, [script, ...a, '--root', root], { encoding: 'utf8' });
   fs.mkdirSync(path.join(root, '.builderos'));
   assert.match(ok(run('work')), /No WORK\.md yet/);
   ok(run('init'));
-  assert.match(fs.readFileSync(path.join(root, '.builderos/WORK.md'), 'utf8'), /^# WORK/);
+  assert.match(fs.readFileSync(path.join(root, '.builderos/WORK.md'), 'utf8'), /^# WORK[\s\S]*## Open\n\| # \| What \| Status/);
   assert.match(ok(run('work')), /Doing: nothing in progress/);
 });
-
-function section(md, name) {
-  const m = md.split(/^## /m).find((s) => s.startsWith(name));
-  return m || '';
-}

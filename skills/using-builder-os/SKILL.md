@@ -15,7 +15,7 @@ Route by the requested result, keeping the person's scope, supplied inputs, outp
 2. **Run the watch** below against the request. Done when every check that applies is named in at most two lines, or none applies.
 3. **Choose the smallest useful route** from the table. State it briefly when useful and start; ask only when a material ambiguity remains after reading the inputs, since an authorized task needs no repeated confirmation. Done when one route is chosen.
 4. **Run the selected skill**, passing the request and inputs verbatim and loading extra methods only for parts of the request they answer. A recommendation to build starts nothing by itself. Done when the routed skill is running.
-5. **Keep the work list** in a project with BuilderOS memory: `scripts/bos.mjs work` where commands run, otherwise `.builderos/WORK.md` by hand in [its format](../../references/memory-templates.md#workmd). A new ask is a row (`add`, `--who {person}` for what only they can do); starting it, `start`; built with something to see, `built --try "how"`; tried by the person, `done --tried-by "who: what they saw"`; nothing to see, `done --no-try "why"`. Before the session ends, `handoff --did --stopped --next`. Done when every piece of work this session touched sits in its true status and the handoff is written.
+5. **Keep the work list** in a project with BuilderOS memory: edit `.builderos/WORK.md` in [its format](../../references/memory-templates.md#workmd) as the work moves. A new ask is a row (Who names the person for what only they can do); starting it, `doing`; built with something to see, `to try` with how to try it; tried, a row in Closed with "tried: {person}: what they saw", or "nothing to try: why". Before the session ends, rewrite Last session (Did, Stopped at, Next). `scripts/bos.mjs work` shows the board and what breaks the format. Done when every piece of work this session touched sits in its true status and Last session is written.
 
 ## Watch While Working
 
@@ -61,7 +61,7 @@ The briefing's Attention line covers what the files decide mechanically; the fir
 | Write, update or prune a repository's `AGENTS.md` or `CLAUDE.md`; the agent keeps getting lost in the code | `agents-md`, standalone |
 | A retrospective on an agent session, or what to change so the agent works better here | `agents-md`, [retro](../agents-md/references/retro.md) (`retro` by name) |
 | Deploy, go live, set up hosting, a domain, email sending or a preview link | `release-ops` (production), standalone |
-| Where things stand, what is next, what waits on me | `scripts/bos.mjs work` where commands run (the board), otherwise `.builderos/WORK.md` |
+| Where things stand, what is next, what waits on me | `scripts/bos.mjs work` where commands run, otherwise `.builderos/WORK.md` |
 | See the whole project on one page, or send it to someone | `scripts/bos.mjs page` where commands run: `.builderos/index.html`, and `STATUS.md` in Markdown |
 | Prepare a release; verify an authorized release | `release-ops`, distinguish readiness from shipping |
 | Review an initiative's shipped outcome | `outcome-review`, lifecycle; otherwise standalone diagnosis |

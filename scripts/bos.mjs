@@ -36,10 +36,8 @@
 //   node bos.mjs page                      write .builderos/index.html and STATUS.md: open decisions and what they block,
 //                                          in progress, next, done, with links to every document, design, demo and
 //                                          preview; the roadmap regenerates both
-//   node bos.mjs work [add|start|built|done|drop|handoff|import]
-//                                          the work list in .builderos/WORK.md: what is being done, next, built and
-//                                          never tried, and what waits on a person; handoff leaves the next session
-//                                          where this one stopped. With no subcommand, the board
+//   node bos.mjs work                      the board from .builderos/WORK.md (written by the model): last session,
+//                                          doing, next, what waits on a person, built and never tried
 //   node bos.mjs map [slug]                a wayfinding map's destination, decisions so far, frontier, claimed and blocked
 //                                          tickets and the fog (.builderos/maps/{slug}/); every open map without a slug
 //   node bos.mjs grill [name]              a question log's next number, open questions, answers to ask again because
@@ -3107,7 +3105,15 @@ const WORK_STATUS = ['todo', 'doing', 'to try', 'done', 'dropped'];
 const WORK_COLS = ['#', 'What', 'Status', 'Who', 'Waits on', 'Where', 'Try', 'Updated'];
 const WORK_HEAD = `# WORK
 
-The work list: one row per piece of work, kept by \`bos.mjs work\` (add, start, built, done, drop, handoff). Open rows are in the order they will be done; reorder or edit a cell by hand. Something a person can try leaves \`to try\` only when a person tried it. ROADMAP.md says where the product goes; the initiatives hold the reasoning.
+The work list: one row per piece of work, in the format of BuilderOS references/memory-templates.md. Open rows are in the order they will be done. Something a person can try goes to \`to try\` with how to try it, and to Closed as \`done\` only with "tried: {person}: what they saw". The session ends by rewriting Last session.
+
+## Open
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
+
+## Closed
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
 `;
 const isAgent = (who) => !nonEmpty(who) || AGENT_NAME.test(String(who).trim());
 function loadWork() {
@@ -3124,16 +3130,6 @@ function loadWork() {
   const problems = [...open, ...closed].filter((x) => !WORK_STATUS.includes(x.status)).map((x) => `#${x.n} has status "${x.status}" (${WORK_STATUS.join(', ')})`);
   return { md, open, closed, last: lastSession, problems };
 }
-const workCell = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ').trim();
-function saveWork(w) {
-  const row = (x) => `| ${x.n} | ${workCell(x.what)} | ${x.status} | ${workCell(x.who)} | ${workCell(x.waits)} | ${workCell(x.where)} | ${workCell(x.try)} | ${x.updated || ''} |`;
-  const head = `| ${WORK_COLS.join(' | ')} |\n|${WORK_COLS.map(() => '---').join('|')}|`;
-  const l = w.last;
-  const last = l ? `## Last session\n**Date:** ${l.date}${l.by ? ` · **By:** ${l.by}` : ''}\n${l.branch ? `**Branch:** ${l.branch}\n` : ''}**Did:** ${l.did}\n**Stopped at:** ${l.stopped || 'a clean point'}\n**Next:** ${l.next || 'the first open row'}\n\n` : '';
-  const closed = w.closed.slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated)) || b.n - a.n);
-  fs.writeFileSync(WORK, `${WORK_HEAD}\n${last}## Open\n${head}\n${w.open.map(row).join('\n')}${w.open.length ? '\n' : ''}\n## Closed\n${head}\n${closed.map(row).join('\n')}${closed.length ? '\n' : ''}`);
-}
-const today10 = () => new Date().toISOString().slice(0, 10);
 // What waits on a person: rows a person holds, rows waiting on one, and everything built that nobody tried.
 function workWaits(w) {
   const mine = w.open.filter((x) => ['todo', 'doing'].includes(x.status) && !isAgent(x.who));
@@ -3152,7 +3148,7 @@ function workLines(w, round) {
   lines.push(doing.length ? `Doing: ${doing.slice(0, 3).map((x) => `${workName(x)}${nonEmpty(x.who) ? ` (${x.who})` : ''}`).join('; ')}${doing.length > 3 ? `; and ${doing.length - 3} more` : ''}.` : 'Doing: nothing in progress.');
   const todo = w.open.filter((x) => x.status === 'todo' && isAgent(x.who));
   const nextUp = l && nonEmpty(l.next) ? `${gist(l.next, 120)}; then ` : '';
-  lines.push(todo.length || nextUp ? `Next: ${nextUp}${todo.slice(0, 3).map((x) => `${workName(x)}${waitsOn(x)}`).join('; ') || 'nothing else queued'}.` : 'Next: nothing queued; add the next piece of work with `work add`.');
+  lines.push(todo.length || nextUp ? `Next: ${nextUp}${todo.slice(0, 3).map((x) => `${workName(x)}${waitsOn(x)}`).join('; ') || 'nothing else queued'}.` : 'Next: nothing queued in WORK.md.');
   const { mine, toTry } = workWaits(w);
   const bits = [];
   if (round) bits.push(round);
@@ -3173,111 +3169,25 @@ function workAttention(w) {
   const now = Date.now();
   const stale = w.open.filter((x) => x.status === 'doing' && validDate(x.updated) && (now - Date.parse(x.updated)) / DAY > 7);
   if (stale.length) out.push(`${stale.map((x) => `#${x.n}`).join(', ')} doing for more than 7 days: still in progress, back to todo, or done`);
+  const unproven = w.closed.filter((x) => x.status === 'done' && !/^(tried:|nothing to try:)/i.test(x.try || ''));
+  if (unproven.length) out.push(`${unproven.map((x) => `#${x.n}`).join(', ')} done with no "tried: {person}: what they saw" nor "nothing to try: why" in Try: built is not done until a person tried it`);
+  const byAgent = w.closed.filter((x) => /^tried:\s*(agent|model|claude|codex|ai|auto)\b/i.test(x.try || ''));
+  if (byAgent.length) out.push(`${byAgent.map((x) => `#${x.n}`).join(', ')} tried by the agent: a person tries it`);
+  const misplaced = [...w.open.filter((x) => ['done', 'dropped'].includes(x.status)), ...w.closed.filter((x) => !['done', 'dropped'].includes(x.status))];
+  if (misplaced.length) out.push(`${misplaced.map((x) => `#${x.n}`).join(', ')} in the wrong table: Open holds todo, doing and to try; Closed holds done and dropped`);
   return out;
 }
-function workItem(w, n) {
-  const x = [...w.open, ...w.closed].find((i) => i.n === Number(n));
-  if (!x) die(`no row #${n} in WORK.md`);
-  return x;
-}
+// `bos.mjs work`: the board, read from WORK.md. The model edits the file itself, in the format of
+// references/memory-templates.md; the script only reads it and names what breaks the rules.
 function work() {
   if (!fs.existsSync(BOS)) die('no .builderos/ here: initialize the project first');
-  const sub = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
-  let w = loadWork();
-  if (!w) { if (!sub || sub === 'show') { console.log('No WORK.md yet: `work add "what"` starts it, `work import <file> --section "Heading"` brings in a list kept elsewhere.'); return; } fs.writeFileSync(WORK, WORK_HEAD); w = loadWork(); }
-  const now = today10();
-  const touch = (x) => { x.updated = now; };
-  const reopen = (x) => { if (x.closed) { w.closed = w.closed.filter((i) => i !== x); w.open.push(x); x.closed = false; } };
-  const close = (x) => { if (!x.closed) { w.open = w.open.filter((i) => i !== x); w.closed.push(x); x.closed = true; } };
-  // --top puts a row first; otherwise rows keep the order they were added in. Reorder by hand in the file.
-  const place = (x) => { if (flag('--top')) w.open = [x, ...w.open.filter((i) => i !== x)]; };
-  const fields = (x) => {
-    for (const [o, k] of [['--what', 'what'], ['--who', 'who'], ['--waits', 'waits'], ['--where', 'where'], ['--try', 'try']]) if (args.includes(o)) x[k] = opt(o) ?? '';
-  };
-  const say = (x, what) => console.log(`#${x.n} ${what}: ${gist(x.what, 100)}.`);
-  if (!sub || sub === 'show') {
-    const lines = workLines(w);
-    console.log(lines.join('\n'));
-    const { toTry } = workWaits(w);
-    if (toTry.length > 2) console.log(`To try: ${toTry.slice(0, 8).map((x) => `${workName(x, 60)}${nonEmpty(x.try) ? `: ${gist(x.try, 90)}` : ''}`).join('; ')}${toTry.length > 8 ? `; and ${toTry.length - 8} more in WORK.md` : ''}.`);
-    const att = workAttention(w);
-    if (att.length) console.log(`Attention: ${att.join('; ')}.`);
-    return;
-  }
-  if (sub === 'add') {
-    const what = args[2] && !args[2].startsWith('--') ? args[2] : opt('--what');
-    if (!nonEmpty(what)) die('work add needs what, in a few words: work add "Export to CSV" [--who person] [--waits "..."] [--where initiatives/x or PR #12] [--status doing] [--top]');
-    const status = (opt('--status') || 'todo').toLowerCase();
-    if (!['todo', 'doing', 'to try'].includes(status)) die('a new row is todo, doing or to try');
-    const n = Math.max(0, ...w.open.map((x) => x.n), ...w.closed.map((x) => x.n)) + 1;
-    const x = { n, what, status, who: opt('--who') || '', waits: opt('--waits') || '', where: opt('--where') || '', try: opt('--try') || '', updated: now, closed: false };
-    w.open.push(x); place(x); saveWork(w); say(x, `added as ${status}`);
-  } else if (sub === 'start') {
-    const x = workItem(w, args[2]); reopen(x); fields(x); x.status = 'doing'; touch(x); place(x); saveWork(w); say(x, 'doing');
-  } else if (sub === 'built') {
-    const x = workItem(w, args[2]); fields(x);
-    if (!nonEmpty(x.try)) die(`#${x.n} built: say how to try it (--try "the link, the screen and what to do, or the command")`);
-    reopen(x); x.status = 'to try'; touch(x); saveWork(w); say(x, 'built, to try');
-  } else if (sub === 'done') {
-    const x = workItem(w, args[2]);
-    const tried = opt('--tried-by'), noTry = opt('--no-try');
-    if (x.status === 'to try' || nonEmpty(x.try)) {
-      if (nonEmpty(tried)) { if (isAgent(tried)) die(`"${tried}" is the agent: a person tries it`); x.try = `tried: ${tried}${DATE_RE.test(tried) ? '' : ` ${now}`}`; }
-      else if (nonEmpty(noTry)) x.try = `nothing to try: ${noTry}`;
-      else die(`#${x.n} has something to try (${gist(x.try || 'built', 80)}): done needs --tried-by "who: what they saw", or --no-try "why there is nothing to try"`);
-    } else if (isAgent(x.who) && !nonEmpty(noTry) && !nonEmpty(tried)) die(`#${x.n}: if a person can see the result, mark it built with --try first; otherwise done needs --no-try "why there is nothing to try" (a refactor, a key handed over)`);
-    else if (nonEmpty(noTry)) x.try = `nothing to try: ${noTry}`;
-    else if (nonEmpty(tried)) x.try = `tried: ${tried}`;
-    x.status = 'done'; touch(x); close(x); saveWork(w); say(x, 'done');
-  } else if (sub === 'drop') {
-    const x = workItem(w, args[2]); const why = opt('--reason');
-    if (!nonEmpty(why)) die('work drop needs --reason: the reason survives the row');
-    x.status = 'dropped'; x.waits = ''; x.try = `dropped: ${why}`; touch(x); close(x); saveWork(w); say(x, 'dropped');
-  } else if (sub === 'handoff') {
-    const did = opt('--did');
-    if (!nonEmpty(did)) die('work handoff --did "what this session did" --stopped "where it stopped, what is half done" --next "the first move of the next session"');
-    const branch = git('rev-parse', '--is-inside-work-tree') === 'true' ? git('rev-parse', '--abbrev-ref', 'HEAD') : '';
-    w.last = { date: now, by: opt('--by') || '', did, stopped: opt('--stopped') || '', next: opt('--next') || '', branch };
-    saveWork(w); console.log(`Handoff written to ${rel(WORK)}: the next briefing opens with it.`);
-  } else if (sub === 'import') workImport(w, args[2]);
-  else die('work [show] | add "what" | start N | built N --try "how" | done N (--tried-by "who: what they saw" | --no-try "why") | drop N --reason "..." | handoff --did ... --stopped ... --next ... | import <file> --section "Heading" [--status todo|"to try"]');
-  try { writePage(true); } catch { /* the list is written; the page follows at the next state change */ }
-}
-// A list kept by hand elsewhere (a roadmap section, a TODO file) becomes rows: a table's rows, or its ### headings.
-function workImport(w, file) {
-  const sec = opt('--section');
-  if (!file || !sec) die('work import <file> --section "Heading" [--status todo|"to try"]: the rows of a table under that heading, or its ### headings');
-  const md = read(path.resolve(ROOT, file));
-  if (md === null) die(`${file} does not exist`);
-  const body = section(md, sec);
-  if (body === null) die(`no "## ${sec}" in ${file}`);
-  const status = (opt('--status') || 'todo').toLowerCase();
-  if (!['todo', 'doing', 'to try'].includes(status)) die('imported rows are todo, doing or to try');
-  const headerLine = body.split('\n').find((l) => /^\s*\|/.test(l));
-  const items = [];
-  if (headerLine) {
-    const head = headerLine.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().toLowerCase());
-    const col = (re) => head.findIndex((h) => re.test(h));
-    const cw = Math.max(0, col(/^(what|item|task|feature|title|gap)\b/)), ct = col(/try|test/), cr = col(/where|built|pr\b|initiative|link/), cb = col(/wait|block/), cy = col(/^(who|owner)\b/);
-    for (const r of tableRows(body)) if (nonEmpty(r[cw])) items.push({ what: r[cw], try: ct >= 0 ? r[ct] : '', where: cr >= 0 ? r[cr] : '', waits: cb >= 0 && !/^(nothing|none|—|-)$/i.test(r[cb]) ? r[cb] : '', who: cy >= 0 ? r[cy] : '' });
-  } else {
-    for (const b of body.split(/^###\s+/m).slice(1)) {
-      const title = b.split('\n')[0].replace(/^\d+[a-z]?[.)]\s*/i, '').replace(/^new:\s*/i, '').trim();
-      if (title) items.push({ what: title, try: '', where: '', waits: field(b, 'Waits on') || '', who: '' });
-    }
-  }
-  if (!items.length) die(`nothing to import under "## ${sec}": no table rows and no ### headings`);
-  const have = new Set([...w.open, ...w.closed].map((x) => normWords(x.what)));
-  let n = Math.max(0, ...w.open.map((x) => x.n), ...w.closed.map((x) => x.n));
-  let added = 0;
-  for (const it of items) {
-    const what = it.what.replace(/\*\*/g, '').trim();
-    if (have.has(normWords(what))) continue;
-    w.open.push({ n: ++n, what, status, who: it.who, waits: it.waits, where: it.where, try: it.try, updated: today10(), closed: false });
-    added++;
-  }
-  saveWork(w);
-  console.log(`Imported ${added} row${added === 1 ? '' : 's'} as ${status} from ${file} → ${sec}${items.length > added ? ` (${items.length - added} already listed)` : ''}. Cut that section to a pointer to WORK.md, so one place says where things stand.`);
+  const w = loadWork();
+  if (!w) { console.log('No WORK.md yet: write .builderos/WORK.md in the format of references/memory-templates.md (init creates an empty one).'); return; }
+  console.log(workLines(w).join('\n'));
+  const { toTry } = workWaits(w);
+  if (toTry.length > 2) console.log(`To try: ${toTry.slice(0, 8).map((x) => `${workName(x, 60)}${nonEmpty(x.try) ? `: ${gist(x.try, 90)}` : ''}`).join('; ')}${toTry.length > 8 ? `; and ${toTry.length - 8} more in WORK.md` : ''}.`);
+  const att = workAttention(w);
+  if (att.length) console.log(`Attention: ${att.join('; ')}.`);
 }
 
 // ---------- wayfinding maps ----------
@@ -3997,7 +3907,7 @@ function doctor() {
   const agents = read(path.join(ROOT, 'AGENTS.md')) || '';
   if (agents) add(/builderos|\.builderos\//i.test(agents) ? 'ok' : 'warn', 'AGENTS.md block', /builderos|\.builderos\//i.test(agents) ? 'names BuilderOS' : 'no BuilderOS block: run agents-md');
   const wk = loadWork();
-  add(wk ? (wk.problems.length ? 'warn' : 'ok') : 'warn', 'Work list', wk ? (wk.problems.length ? wk.problems.join('; ') : `${wk.open.length} open, ${wk.closed.length} closed${wk.last ? `, last handoff ${wk.last.date}` : ', no handoff yet'}`) : 'no .builderos/WORK.md: `work add` starts it, `work import <file> --section "Heading"` brings in a list kept elsewhere');
+  add(wk ? (wk.problems.length ? 'warn' : 'ok') : 'warn', 'Work list', wk ? (wk.problems.length ? wk.problems.join('; ') : `${wk.open.length} open, ${wk.closed.length} closed${wk.last ? `, last handoff ${wk.last.date}` : ', no handoff yet'}`) : 'no .builderos/WORK.md: write it in the format of references/memory-templates.md (init creates an empty one)');
   if (read(path.join(BOS, 'state.json'))) add('fail', 'Schema', 'schema 1 state at .builderos/state.json: run `bos.mjs migrate`');
   for (const i of loadInitiatives()) {
     const name = `Initiative ${i.slug}`;
@@ -4341,6 +4251,6 @@ else if (cmd === 'round') round();
 else if (cmd === 'flows') flows();
 else if (cmd === 'work') work();
 else {
-  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
+  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | work | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
   process.exit(cmd ? 2 : 0);
 }
