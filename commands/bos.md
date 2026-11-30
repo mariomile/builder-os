@@ -14,7 +14,7 @@ Stateful entry point. Reads where the project stands and routes to the next phas
 
 ## Steps
 
-1. **Read `.builderos/ROADMAP.md` and resolve the active initiative** per the schema (Active Initiative), then read its `state.json`. If `.builderos/` is missing, say so in one line and offer `/builder-os:bos-init`. Do not guess a phase and do not scaffold silently. If a `schema: 1` file sits at `.builderos/state.json`, migrate it per the schema's Rules first and say what moved.
+1. **Read `.builderos/WORK.md` and resolve the active initiative** per the schema (Active Initiative), then read its `state.json`. If `.builderos/` is missing, say so in one line and offer `/builder-os:bos-init`. Do not guess a phase and do not scaffold silently. If a `schema: 1` file sits at `.builderos/state.json`, migrate it per the schema's Rules first and say what moved.
 
 2. **Read `PRODUCT.md`** (or `PM-CONTEXT.md` as fallback).
 

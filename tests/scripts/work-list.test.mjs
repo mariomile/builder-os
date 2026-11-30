@@ -81,7 +81,7 @@ test('the status page shows what waits on a person and what is next from the wor
   assert.match(html, /<a href="#work">#2 Give the reporting key<\/a>/);
   assert.match(html, /<a href="#work">try #3 Scheduled exports: open \/schedules<\/a>/);
   assert.match(html, /<li><strong>#1 Export to CSV<\/strong><\/li>/);
-  assert.match(p.read('.builderos/STATUS.md'), /- \*\*#1 Export to CSV\*\*/);
+  assert.ok(!fs.existsSync(path.join(p.root, '.builderos/STATUS.md')), 'one page, no Markdown twin: WORK.md is the Markdown');
 });
 
 test('init writes an empty work list in the format the briefing reads', (t) => {
@@ -93,4 +93,74 @@ test('init writes an empty work list in the format the briefing reads', (t) => {
   ok(run('init'));
   assert.match(fs.readFileSync(path.join(root, '.builderos/WORK.md'), 'utf8'), /^# WORK[\s\S]*## Open\n\| # \| What \| Status/);
   assert.match(ok(run('work')), /Doing: nothing in progress/);
+});
+
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+test('commits to the code after WORK.md last changed are named: the list must follow the work', (t) => {
+  const p = project(t);
+  p.write('.builderos/WORK.md', WORK(`| 1 | Export to CSV | doing | | | | | ${today} |`));
+  for (const a of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't'], ['add', '-A'], ['commit', '-qm', 'start']]) git(p.root, ...a);
+  assert.doesNotMatch(ok(p.run('brief')), /commits? to the code since WORK\.md/);
+  fs.writeFileSync(path.join(p.root, 'src.js'), 'x');
+  git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'code');
+  assert.match(ok(p.run('brief')), /1 commit to the code since WORK\.md last changed/);
+  p.write('.builderos/WORK.md', WORK(`| 1 | Export to CSV | to try | | | | open /x | ${today} |`));
+  git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'work');
+  assert.doesNotMatch(ok(p.run('brief')), /since WORK\.md last changed/);
+});
+
+test('every message carries one short line to keep WORK.md true, with or without an active initiative', (t) => {
+  const p = project(t);
+  const ctx = () => JSON.parse(spawnSync(process.execPath, [script, 'context', '--root', p.root], { input: '{"prompt":"go","session_id":"s"}', encoding: 'utf8' }).stdout || '{}');
+  p.write('.builderos/WORK.md', WORK(''));
+  assert.match(ctx().hookSpecificOutput.additionalContext, /Keep \.builderos\/WORK\.md true as you work/);
+  p.write('.builderos/local.json', '{}');
+  for (const f of fs.readdirSync(path.join(p.root, '.builderos/initiatives'))) {
+    const sp = path.join(p.root, '.builderos/initiatives', f, 'state.json');
+    fs.writeFileSync(sp, fs.readFileSync(sp, 'utf8').replace(/"status": "(open|paused)"/, '"status": "closed"'));
+  }
+  assert.match(ctx().hookSpecificOutput.additionalContext, /^BuilderOS: Keep \.builderos\/WORK\.md true/);
+});
+
+test('one capture per label: a newer run replaces an earlier one no document cites', (t) => {
+  const p = project(t);
+  const run = () => ok(spawnSync(process.execPath, [script, 'run-check', '--label', 'verify', '--initiative', 'csv-export', '--root', p.root, '--', process.execPath, '-e', 'console.log(1)'], { encoding: 'utf8' })).match(/\*\*Run:\*\*\s*(\S+)/)[1];
+  const first = run();
+  const second = run();
+  const runs = path.join(p.root, '.builderos/initiatives/csv-export/evidence/runs');
+  assert.ok(!fs.existsSync(path.join(p.root, first)) && fs.existsSync(path.join(p.root, second)));
+  assert.equal(fs.readdirSync(runs).length, 2, 'one record and its log');
+  fs.appendFileSync(path.join(p.root, '.builderos/initiatives/csv-export/02-definition.md'), `\n**Run:** ${second}\n`);
+  run();
+  assert.ok(fs.existsSync(path.join(p.root, second)), 'a capture a document cites stays');
+});
+
+test('a build initiative is one INITIATIVE.md: every part read where the four documents were', (t) => {
+  const p = project(t);
+  ok(p.run('new', 'digests', '--title', 'Digests', '--track', 'build', '--reason', 'clear idea'));
+  const dir = '.builderos/initiatives/digests/';
+  p.write(dir + 'INITIATIVE.md', '# Initiative: Digests\n\n**Building:** a weekly digest\n**Why:** managers rebuild it by hand\n**For:** Dana\n**Done when:** the digest arrives Monday\n**Not:** a dashboard\n\n# Request\n\n## Need\nx\n\n# Bet\n\n## Selected: B — mail\n\n# Spec\n\n## Scope\nx\n');
+  ok(p.run('page'));
+  const html = p.read('.builderos/index.html');
+  assert.match(html, /<dt>Building<\/dt><dd>a weekly digest<\/dd>/);
+  assert.match(html, /INITIATIVE\.md/);
+  assert.ok(!fs.existsSync(path.join(p.root, dir, 'BRIEF.md')));
+});
+
+test('init writes no ROADMAP.md: the direction lives in PRODUCT.md, the work in WORK.md; the page leads with a timeline', (t) => {
+  const p = project(t);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bos-work-nr-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const run = (...a) => spawnSync(process.execPath, [script, ...a, '--root', root], { encoding: 'utf8' });
+  fs.mkdirSync(path.join(root, '.builderos'));
+  ok(run('init'));
+  assert.ok(!fs.existsSync(path.join(root, '.builderos/ROADMAP.md')));
+  ok(run('new', 'x', '--track', 'build', '--reason', 'r'));
+  ok(run('roadmap'));
+  p.write('.builderos/WORK.md', WORK(`| 2 | Billing | todo | | | | | ${today} |`, `| 1 | CSV export | done | | | | tried: Dana: ok | 2026-11-27 |`));
+  ok(p.run('page'));
+  const html = p.read('.builderos/index.html');
+  assert.ok(html.indexOf('class="timeline"') < html.indexOf('id="goals"'));
+  assert.match(html, /<li class="done"><span class="when">2026-11-27<\/span><span class="what">#1 CSV export<\/span>/);
+  assert.match(html, /<li class="next"><span class="when">next<\/span><span class="what">#2 Billing<\/span>/);
 });

@@ -53,7 +53,7 @@ ${brief_out}"
 Inspect the project memory before lifecycle work; do not infer state from a failed briefing."
     fi
   else
-    briefing="**Project memory briefing unavailable:** node is not on PATH. Read .builderos/ROADMAP.md and the active initiative's state.json before lifecycle work."
+    briefing="**Project memory briefing unavailable:** node is not on PATH. Read .builderos/WORK.md and the active initiative's state.json before lifecycle work."
   fi
   session_context="This project uses BuilderOS.
 

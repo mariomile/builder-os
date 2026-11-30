@@ -1,8 +1,10 @@
 # Memory templates
 
-The formats of the project files BuilderOS writes besides state: `ROADMAP.md`, `TECH.md`, `DOMAIN.md` and an ADR. Read the one you are writing; the layout, `state.json` and the rules are in [the state schema](builderos-state-schema.md).
+The formats of the project files BuilderOS writes besides state: `WORK.md`, `ROADMAP.md` (projects from before 3.9), `TECH.md`, `DOMAIN.md` and an ADR. Read the one you are writing; the layout, `state.json` and the rules are in [the state schema](builderos-state-schema.md).
 
-## ROADMAP.md
+## ROADMAP.md (projects from before 3.9)
+
+New projects have no `ROADMAP.md`: the direction is in `PRODUCT.md`, the work in `WORK.md`, the timeline on the status page. An older project keeps it in this format until its open lines move to `WORK.md`.
 
 ```markdown
 # Roadmap — {Product}

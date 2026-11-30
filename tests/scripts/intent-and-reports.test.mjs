@@ -88,5 +88,4 @@ test('gate 5.18: every finished slice told the person what it did and what to op
   assert.match(html, /<dt>Done when<\/dt><dd>I open one page on Monday and the week is there<\/dd>/);
   assert.match(html, /<dt>Not<\/dt><dd>a reporting suite<\/dd>/);
   assert.match(html, /<dt>Last<\/dt><dd>1 confirm: patients can confirm from the reminder\. Try: http:\/\/localhost:3000\/confirm<\/dd>/);
-  assert.match(p.read('.builderos/STATUS.md'), /  - Last: 1 confirm: patients can confirm/);
 });
