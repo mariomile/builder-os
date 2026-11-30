@@ -15,13 +15,14 @@ Route by the requested result, keeping the person's scope, supplied inputs, outp
 2. **Run the watch** below against the request. Done when every check that applies is named in at most two lines, or none applies.
 3. **Choose the smallest useful route** from the table. State it briefly when useful and start; ask only when a material ambiguity remains after reading the inputs, since an authorized task needs no repeated confirmation. Done when one route is chosen.
 4. **Run the selected skill**, passing the request and inputs verbatim and loading extra methods only for parts of the request they answer. A recommendation to build starts nothing by itself. Done when the routed skill is running.
+5. **Keep the work list** in a project with BuilderOS memory: edit `.builderos/WORK.md` in [its format](../../references/memory-templates.md#workmd) as the work moves. A new ask is a row (Who names the person for what only they can do); starting it, `doing`; built with something to see, `to try` with how to try it; tried, a row in Closed with "tried: {person}: what they saw", or "nothing to try: why". Before the session ends, rewrite Last session (Did, Stopped at, Next). `scripts/bos.mjs work` shows the board and what breaks the format. Done when every piece of work this session touched sits in its true status and Last session is written.
 
 ## Watch While Working
 
-In a project with BuilderOS memory, check every product request against it before doing the work, say what you find in at most two lines, then continue. On a real project these checks would have caught scope built against the phase 2 and 3 conditions, a pilot that never started while features kept shipping, and a `PRODUCT.md` still describing the idea stage:
+In a project with BuilderOS memory, check every product request against it before doing the work, say what you find in at most two lines, then continue:
 
 - **Contradiction.** The request goes against an accepted decision in `decisions/`, a `PRODUCT.md` non-goal, a condition a phase artifact set ("no further scope until the pilot passes", a kill criterion) or the active spec's or build plan's out-of-scope. Name the file and line, then ask one `pressure-testing` round question: keep the condition, supersede it on the record, or open a new initiative for the request, as a `change` when its solution is already fixed, so the cheap path stays inside BuilderOS. New scope after the build plan is accepted becomes its own initiative or a recorded amendment.
-- **Stale truth.** What the person just decided makes `PRODUCT.md`, `ROADMAP.md`, the spec or an evidence file wrong (a stage, a non-goal, a "Next" item already built, a superseded preference). Update it in the same step, or name it when the update is outside the authorized scope.
+- **Stale truth.** What the person just decided makes `PRODUCT.md`, `WORK.md`, the spec or an evidence file wrong (a stage, a non-goal, a "Next" item already built, a superseded preference). Update it in the same step, or name it when the update is outside the authorized scope.
 - **Shaky ground.** The request builds on an `[assumption:unvalidated]` or a deferred branch whose test never ran. Name it and the cheapest test.
 - **Unread result.** A shipped change whose outcome metric nobody has read, or a launch or pilot whose start conditions are still open, when the request is more work in the same area. Say the measurement comes first, or why it can wait.
 - **Someone else's initiative.** The briefing shows the active initiative claimed by another person. Say who and since when, and ask whether to work on it anyway: their release, or a take-over with the reason (`claim --take --reason`), keeps two sessions from writing one state. When you start lifecycle work on an unclaimed initiative where commands run, claim it for the person (`claim --by "{person}"`).
@@ -60,7 +61,8 @@ The briefing's Attention line covers what the files decide mechanically; the fir
 | Write, update or prune a repository's `AGENTS.md` or `CLAUDE.md`; the agent keeps getting lost in the code | `agents-md`, standalone |
 | A retrospective on an agent session, or what to change so the agent works better here | `agents-md`, [retro](../agents-md/references/retro.md) (`retro` by name) |
 | Deploy, go live, set up hosting, a domain, email sending or a preview link | `release-ops` (production), standalone |
-| See the whole project on one page, or send it to someone | `scripts/bos.mjs page` where commands run: `.builderos/index.html`, and `STATUS.md` in Markdown |
+| Where things stand, what is next, what waits on me | `scripts/bos.mjs work` where commands run, otherwise `.builderos/WORK.md` |
+| See the whole project on one page, or send it to someone | `scripts/bos.mjs page` where commands run: `.builderos/index.html`, a timeline on top |
 | Prepare a release; verify an authorized release | `release-ops`, distinguish readiness from shipping |
 | Review an initiative's shipped outcome | `outcome-review`, lifecycle; otherwise standalone diagnosis |
 | Product health, a metric, activation or retention, growth loops, revenue or unit economics, PMF, a north star, OKRs, competitors | `product-analysis`, the area that answers it |

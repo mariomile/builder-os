@@ -121,7 +121,7 @@ test('gate 5.14 measures the spec\'s performance budget, with a page-load row wh
   const root = project();
   const measure = (label, ...argv) => spawnSync(process.execPath, [SCRIPT, 'run-check', '--label', label, '--initiative', 'csv-export', '--root', root, '--', ...argv], { encoding: 'utf8' }).stdout.match(/\*\*Run:\*\*\s*(\S+)/)[1];
   const perf = measure('perf', process.execPath, '-e', "console.log('export of 500 deals: p95 0.8 s over 200 requests')");
-  const echo = measure('perf', 'echo', 'p95', '0.8s');
+  const echo = measure('perf-echo', 'echo', 'p95', '0.8s');
   write(root, '04-spec.md', SPEC(QUALITY(' | a weekly CSV of a few hundred rows')));
   write(root, '05-build-plan.md', '# Build\n');
   assert.equal(gate(root, 5).by['5.14'], 'skip', 'performance not applicable in the spec');

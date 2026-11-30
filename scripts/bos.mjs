@@ -4,7 +4,7 @@
 //
 //   node bos.mjs brief                     session briefing, with the attention line
 //   node bos.mjs gate <0-7|C|M|N> [--json] script-decided gate conditions; the rest listed as judge
-//   node bos.mjs init                      first run: .builderos/ folders, an empty ROADMAP.md, the .gitignore lines
+//   node bos.mjs init                      first run: .builderos/ folders, an empty WORK.md, the .gitignore lines
 //   node bos.mjs new <slug> --title "..." --track spike|change|build|feature|product (startup) [--mode full|lite] [--reason "..."]
 //                                          create an initiative with a valid state.json and make it active
 //   node bos.mjs resume <slug> [--reason "..."]   make a paused initiative the active one again
@@ -32,10 +32,12 @@
 //                                          explicitly execute an authorized check and record its command, exit and output
 //   node bos.mjs defer-review --review-due YYYY-MM-DD --reason "..."
 //                                          defer phase 7 without inventing an outcome verdict
-//   node bos.mjs roadmap                   regenerate the Now and Done tables of ROADMAP.md, and the project page
-//   node bos.mjs page                      write .builderos/index.html and STATUS.md: open decisions and what they block,
+//   node bos.mjs roadmap                   regenerate the project page (and the tables of a ROADMAP.md from before 3.9)
+//   node bos.mjs page                      write .builderos/index.html: a timeline from WORK.md, open decisions and what they block,
 //                                          in progress, next, done, with links to every document, design, demo and
 //                                          preview; the roadmap regenerates both
+//   node bos.mjs work                      the board from .builderos/WORK.md (written by the model): last session,
+//                                          doing, next, what waits on a person, built and never tried
 //   node bos.mjs map [slug]                a wayfinding map's destination, decisions so far, frontier, claimed and blocked
 //                                          tickets and the fog (.builderos/maps/{slug}/); every open map without a slug
 //   node bos.mjs grill [name]              a question log's next number, open questions, answers to ask again because
@@ -74,7 +76,7 @@ const BOS = path.join(ROOT, '.builderos');
 const INIT_DIR = path.join(BOS, 'initiatives');
 
 // The BuilderOS release this script belongs to, stamped on every gate record. Kept equal to package.json by a test.
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 const PHASES = ['Frame', 'Discover', 'Define', 'Ideate', 'Shape', 'Build', 'Ship', 'Learn'];
 const PHASE_SKILLS = ['problem-framing', 'research-methods', 'opportunity-mapping', 'ideation-methods', 'spec-writing', 'delivery-discipline', 'release-ops', 'outcome-review'];
 const ARTIFACTS = ['00-frame.md', '01-discovery.md', '02-definition.md', '03-solution-bet.md', '04-spec.md', '05-build-plan.md', '06-release.md', '07-outcome.md'];
@@ -96,22 +98,23 @@ const readFile = (p) => (fs.existsSync(p) && fs.statSync(p).isFile() ? fs.readFi
 // ---------- documents: four per initiative, one for a change ----------
 // An initiative keeps its reasoning in BRIEF.md (request or frame, discovery, definition, bet), SPEC.md (design
 // and spec), PLAN.md (the build plan) and RESULT.md (release and outcome); what happens during the build (runs,
-// reviews, demo, what was tried) goes to LOG.md. A change keeps one CHANGE.md (request, design when the interface
+// reviews, demo, what was tried) goes to LOG.md. Build and change keep one INITIATIVE.md (CHANGE.md before 3.9) with the
+// same parts, one level-one heading each. A change kept one CHANGE.md (request, design when the interface
 // changes, spec, plan, release) and LOG.md. Each phase is a "# Part" of its file. Initiatives written before 3.5,
 // one file per phase, still read as they are: the phase names below are the logical documents every gate reads.
 const DOCS = {
-  '00-request.md': [['CHANGE.md', 'Request'], ['BRIEF.md', 'Request']],
-  '00-frame.md': [['BRIEF.md', 'Frame']],
-  '01-discovery.md': [['BRIEF.md', 'Discovery']],
-  '02-definition.md': [['BRIEF.md', 'Definition']],
-  '03-solution-bet.md': [['BRIEF.md', 'Bet|Solution Bet']],
-  'DESIGN.md': [['CHANGE.md', 'Design'], ['SPEC.md', 'Design']],
-  '04-spec.md': [['CHANGE.md', 'Spec'], ['SPEC.md', 'Spec']],
-  '05-build-plan.md': [['CHANGE.md', 'Plan|Build'], ['PLAN.md', null]],
-  '06-release.md': [['CHANGE.md', 'Release'], ['RESULT.md', 'Release']],
-  '07-outcome.md': [['RESULT.md', 'Outcome']],
+  '00-request.md': [['INITIATIVE.md', 'Request'], ['CHANGE.md', 'Request'], ['BRIEF.md', 'Request']],
+  '00-frame.md': [['INITIATIVE.md', 'Frame'], ['BRIEF.md', 'Frame']],
+  '01-discovery.md': [['INITIATIVE.md', 'Discovery'], ['BRIEF.md', 'Discovery']],
+  '02-definition.md': [['INITIATIVE.md', 'Definition'], ['BRIEF.md', 'Definition']],
+  '03-solution-bet.md': [['INITIATIVE.md', 'Bet|Solution Bet'], ['BRIEF.md', 'Bet|Solution Bet']],
+  'DESIGN.md': [['INITIATIVE.md', 'Design'], ['CHANGE.md', 'Design'], ['SPEC.md', 'Design']],
+  '04-spec.md': [['INITIATIVE.md', 'Spec'], ['CHANGE.md', 'Spec'], ['SPEC.md', 'Spec']],
+  '05-build-plan.md': [['INITIATIVE.md', 'Plan|Build'], ['CHANGE.md', 'Plan|Build'], ['PLAN.md', null]],
+  '06-release.md': [['INITIATIVE.md', 'Release'], ['CHANGE.md', 'Release'], ['RESULT.md', 'Release']],
+  '07-outcome.md': [['INITIATIVE.md', 'Outcome'], ['RESULT.md', 'Outcome']],
 };
-const DOC_FILES = ['BRIEF.md', 'CHANGE.md', 'SPEC.md', 'PLAN.md', 'LOG.md', 'RESULT.md'];
+const DOC_FILES = ['INITIATIVE.md', 'BRIEF.md', 'CHANGE.md', 'SPEC.md', 'PLAN.md', 'LOG.md', 'RESULT.md'];
 // Words a logical document may hold, fenced blocks (diagrams, code) not counted: past this it has stopped being read.
 // A change holds about half. LOG.md has no cap: it is the record, read when something is looked up.
 const WORD_CAP = { '00-request.md': 600, '00-frame.md': 800, '01-discovery.md': 1500, '02-definition.md': 1200, '03-solution-bet.md': 1800, 'DESIGN.md': 3000, '04-spec.md': 3500, '05-build-plan.md': 2500, '06-release.md': 1500, '07-outcome.md': 1000 };
@@ -177,6 +180,8 @@ function writeDoc(p, text) {
 // The file a person opens for a logical document.
 const fileOf = (p) => (fs.existsSync(p) ? p : (locate(path.dirname(p), path.basename(p)) || {}).file || p);
 
+// The document that opens with the thread (Building, Why, For, Done when, Not): the one file, or the brief.
+const topDoc = (dir) => readFile(path.join(dir, 'INITIATIVE.md')) ?? readFile(path.join(dir, 'BRIEF.md')) ?? readFile(path.join(dir, 'CHANGE.md'));
 const wordsIn = (md) => (stripFences(md || '').match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) || []).length;
 
 // E.3: each logical document the gate reads stays within its cap.
@@ -294,7 +299,7 @@ const PERSON_LOG = path.join(BOS, 'person-log.jsonl');
 const normWords = (t) => String(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // What a host injects in the person's turn is not the person: a finished background task, a message from another
 // agent, a delegated task's brief. Logged, it would let an agent quote itself as the person.
-const NOT_PERSON = /^\s*(<[a-z][\w-]*[\s>]|Delegated task\b|Act as the [\w -]*sub-?agent\b|Note: the \S+ server restarted)/i;
+const NOT_PERSON = /^\s*(<[a-z][\w-]*[\s>]|Delegated task\b|Act as the [\w -]*sub-?agent\b|Note: the \S+ server restarted|\[[^\]]*not the user\b[^\]]*\]|You are in a side chat\b|Context handoff\b)/i;
 function personLog() {
   if (!fs.existsSync(PERSON_LOG)) return null;
   return fs.readFileSync(PERSON_LOG, 'utf8').split('\n').map((l) => { try { const t = JSON.parse(l).text || ''; return NOT_PERSON.test(t) ? '' : normWords(t); } catch { return ''; } }).filter(Boolean);
@@ -1787,7 +1792,7 @@ function listFiles(dir, re, depth = 2) {
 }
 // The project's status in four parts, read from the files and never written by hand: what waits on a person and what
 // it blocks, what is in progress, what comes next, what is done. One model, two renderings: .builderos/index.html to
-// open or send, .builderos/STATUS.md to read on the code host, on a phone, or from a session.
+// open or send; WORK.md is the Markdown a session or a phone reads.
 // A claim cut to its first sentence, without source tags or Markdown, for the summary lines; the full text is one click down.
 function gist(t, n = 220) {
   if (!nonEmpty(t)) return '';
@@ -1813,7 +1818,7 @@ const INTENT = ['For', 'Done when', 'Not'];
 // Building and Why are written once at the top of BRIEF.md or CHANGE.md; without them they come from the bet,
 // the request and the frame. Now is computed from state and the plan's slices, so it is never stale.
 function threadOf(i, next) {
-  const top = readFile(path.join(i.dir, 'BRIEF.md')) || readFile(path.join(i.dir, 'CHANGE.md')) || '';
+  const top = topDoc(i.dir) || '';
   const req = read(path.join(i.dir, REQUEST)) || '';
   const frame = read(path.join(i.dir, ARTIFACTS[0])) || '';
   const bet = ((read(path.join(i.dir, ARTIFACTS[3])) || '').match(/^##\s*Selected:\s*(.+)$/m) || [])[1];
@@ -1891,7 +1896,22 @@ function statusModel() {
   const problem = section(product, 'The Problem') ?? section(product, 'Problem');
   const goals = { purpose: gist(firstPara(section(product, 'Purpose'))), problem: gist(firstPara(problem)), who: gist(field(problem || '', 'Who has it')),
     northStar: gist(field(section(product, 'Business') || '', 'North Star')), updated: all.length ? day0(all[0].state.updated_at) : '' };
-  return { name, stage: productStage(product), env: environments(), decide, progress, roadmapNext, later, done, decided: decs.slice().reverse(), memory, logs, goals,
+  // The work list feeds every part: what a person holds or must try waits on them, doing is in progress, todo is next.
+  const w = loadWork();
+  const work = { doing: [], todo: [], closed: [], toTry: [], doneCount: 0, has: !!w };
+  if (w) {
+    const { mine, toTry } = workWaits(w);
+    for (const x of mine) decide.push({ what: `#${x.n} ${x.what}`, blocks: nonEmpty(x.waits) ? x.waits : 'the work list', since: x.updated, anchor: 'work', file: WORK, who: x.who });
+    for (const x of toTry) decide.push({ what: `try #${x.n} ${x.what}${nonEmpty(x.try) ? `: ${x.try}` : ''}`, blocks: `#${x.n} is built and not done until someone tries it`, since: x.updated, anchor: 'work', file: WORK });
+    work.doing = w.open.filter((x) => x.status === 'doing');
+    work.todo = w.open.filter((x) => x.status === 'todo' && isAgent(x.who));
+    work.toTry = toTry;
+    work.doneCount = w.closed.filter((x) => x.status === 'done').length;
+    work.closed = w.closed.filter((x) => x.status === 'done').sort((a, b) => String(a.updated).localeCompare(String(b.updated)) || a.n - b.n).slice(-6);
+    work.last = w.last;
+  }
+  if (w) memory.unshift(WORK);
+  return { name, stage: productStage(product), env: environments(), decide, progress, roadmapNext, later, done, decided: decs.slice().reverse(), memory, logs, goals, work,
     reviews: listFiles(path.join(BOS, 'reviews'), /\.md$/i, 0), stamp: `BuilderOS ${VERSION} on ${today}` };
 }
 
@@ -2008,14 +2028,19 @@ function writePage(quiet) {
 ${strip(c.i)}<dl>${c.thread && c.thread.building ? row('Building', [esc(c.thread.building)]) : ''}${c.thread && c.thread.why ? row('Why', [esc(c.thread.why)]) : ''}${c.thread && c.thread.done ? row('Done when', [esc(c.thread.done)]) : ''}${c.thread && c.thread.not ? row('Not', [esc(c.thread.not)]) : ''}${c.thread ? row('Now', [esc(c.thread.now)]) : ''}${c.thread && c.thread.last ? row('Last', [esc(c.thread.last)]) : ''}${c.goal && c.goal.target ? row('Goal', [esc(c.goal.target)]) : ''}${c.goal && c.goal.bet && !(c.thread && c.thread.building === c.goal.bet) ? row('Bet', [esc(c.goal.bet)]) : ''}${c.next && !c.closed ? row('Next', [esc(c.next)]) : ''}${c.learning ? row('Learned', [esc(c.learning)]) : ''}${c.failed && c.failed.length ? row('Gate', [`<span class="warn">gate ${c.phase} failed on ${esc(c.failed.join(', '))}</span>`]) : ''}${row('Documents', c.docs.map((p) => link(p)))}${row('Designs and prototypes', (c.visuals || []).map((p) => link(p)))}${row('Demo', (c.media || []).map((p) => link(p)))}${c.preview ? row('Try it', [urlOf(c.preview) ? `<a href="${esc(urlOf(c.preview))}">${esc(c.preview)}</a>` : esc(c.preview)]) : ''}${c.owner ? row('Owner', [esc(c.owner)]) : ''}${c.date && c.closed ? row('Closed', [esc(c.date)]) : ''}</dl>${detail(c.i)}</article>`;
   const at = (d) => (d.anchor ? `<a href="#${esc(d.anchor)}">${esc(d.what)}</a>` : esc(d.what));
   const decideHtml = m.decide.length ? `<div class="scroll"><table><thead><tr><th>Decision</th><th>Blocks</th><th>Since</th></tr></thead><tbody>${m.decide.map((d) => `<tr><td>${at(d)}</td><td>${esc(d.blocks)}</td><td>${esc(d.since || '')}</td></tr>`).join('')}</tbody></table></div>` : none('Nothing waits on a person.');
-  const nextItems = [...m.progress.map((c) => `<li><a href="#i-${esc(c.i.slug)}"><strong>${esc(c.title)}</strong></a>: ${esc(c.next)}</li>`), ...m.roadmapNext.map((r) => `<li><strong>${esc(r.what)}</strong> (roadmap)${r.why ? `: ${esc(r.why)}` : ''}${r.first ? `. First: ${esc(r.first)}` : ''}</li>`), ...m.later.map((l) => `<li>Later: ${esc(l)}</li>`)];
+  const wl = m.work.last;
+  const workNow = m.work.has ? `<div id="work">${wl ? `<p class="sub">Last session ${esc(wl.date)}${wl.by ? `, ${esc(wl.by)}` : ''}: ${esc(wl.did)}${wl.stopped ? ` Stopped at: ${esc(wl.stopped)}` : ''}</p>` : ''}${m.work.doing.length ? `<ul class="next">${m.work.doing.map((x) => `<li><strong>#${x.n} ${esc(x.what)}</strong>${x.who ? ` (${esc(x.who)})` : ''}${x.where ? ` · ${esc(x.where)}` : ''}</li>`).join('')}</ul>` : ''}</div>` : '';
+  const nextItems = [...m.work.todo.map((x) => `<li><strong>#${x.n} ${esc(x.what)}</strong>${x.waits ? `: waits on ${esc(x.waits)}` : ''}${x.where ? ` · ${esc(x.where)}` : ''}</li>`), ...m.progress.map((c) => `<li><a href="#i-${esc(c.i.slug)}"><strong>${esc(c.title)}</strong></a>: ${esc(c.next)}</li>`), ...m.roadmapNext.map((r) => `<li><strong>${esc(r.what)}</strong> (roadmap)${r.why ? `: ${esc(r.why)}` : ''}${r.first ? `. First: ${esc(r.first)}` : ''}</li>`), ...m.later.map((l) => `<li>Later: ${esc(l)}</li>`)];
   const decisionDocs = m.decided.map((d) => doc(path.join(BOS, 'decisions', `${d.name}.md`), `${d.name}${d.date ? ` (${d.date})` : ''}`, `adr-${d.name}`)).join('');
   const logs = m.logs.map((l) => doc(path.join(ROOT, l.file), `Question log: ${l.title}`, `log-${l.name}`)).join('');
   const cell = (label, text) => (text ? `<div><p class="label">${label}</p><p>${esc(text)}</p></div>` : '');
   const product = [cell('Problem', m.goals.problem), cell('Who has it', m.goals.who), cell('North Star', m.goals.northStar || (m.goals.problem ? 'Not chosen yet: the first product review sets it' : ''))].join('');
   const goalCards = [...m.progress.filter((c) => !c.paused), ...m.done.map((d) => ({ ...d, closed: true }))].filter((c) => c.goal && (c.goal.metric || c.goal.target || c.goal.bet || c.goal.risk)).map((c) => `<article><header><h3><a href="#i-${esc(c.i.slug)}">${esc(c.title)}</a></h3><span class="pill">${c.closed ? 'done' : `phase ${c.phase}`}</span></header><dl style="margin-top:12px">${c.goal.metric ? row('Metric', [esc(c.goal.metric)]) : ''}${c.goal.baseline || c.goal.target ? row('Target', [`<span class="target">${esc(c.goal.baseline || '?')} <span class="arrow">→</span> <strong>${esc(c.goal.target || '?')}</strong></span>`]) : ''}${c.goal.bet ? row('Bet', [esc(c.goal.bet)]) : ''}${c.goal.risk ? row('Riskiest', [esc(c.goal.risk)]) : ''}</dl></article>`).join('');
   const goalsHtml = `${product ? `<div class="goals">${product}</div>` : ''}${goalCards ? `<h4 class="label">What each initiative is trying to move</h4>${goalCards}` : ''}` || none('No goal written yet: PRODUCT.md has no Purpose or Problem, and no initiative has a success metric.');
-  const counts = [['decisions', 'Open decisions', m.decide.length], ['progress', 'In progress', m.progress.length], ['next', 'Next', nextItems.length], ['done', 'Done', m.done.length], ['memory', 'Project memory', null]];
+  // The timeline: what was done (by date), where we are today, what comes next. Read from WORK.md, at the top.
+  const step = (cls, when, x, note) => `<li class="${cls}"><span class="when">${esc(when)}</span><span class="what">#${x.n} ${esc(gist(x.what, 80))}</span>${note ? `<span class="note">${esc(note)}</span>` : ''}</li>`;
+  const timeline = m.work.has ? `<section class="timeline" aria-label="Timeline"><ol>${m.work.closed.map((x) => step('done', x.updated || '', x, '')).join('')}<li class="today"><span class="when">today</span><span class="what">${m.work.doing.length ? `doing ${m.work.doing.length}` : 'nothing in progress'}${m.work.toTry.length ? ` · ${m.work.toTry.length} to try` : ''}</span></li>${m.work.doing.map((x) => step('doing', 'doing', x, x.who || '')).join('')}${m.work.todo.slice(0, 5).map((x, k) => step('next', k ? 'then' : 'next', x, x.waits ? `waits on ${gist(x.waits, 50)}` : '')).join('')}</ol></section>` : '';
+  const counts = [['decisions', 'Open decisions', m.decide.length], ['progress', 'In progress', m.progress.length + m.work.doing.length], ['next', 'Next', nextItems.length], ['done', 'Done', m.done.length + m.work.doneCount], ['memory', 'Project memory', null]];
   counts.unshift(['goals', 'Goals', null]);
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2056,6 +2081,9 @@ h4.label{margin:22px 0 4px}
 .md .scroll{max-width:none}.md table{font-size:14px;margin:10px 0;width:auto;min-width:100%}.md th,.md td{min-width:8em;overflow-wrap:break-word}.md td:first-child{min-width:12em}
 .md pre{background:var(--soft);padding:12px;overflow-x:auto;font-size:13px}.md code{font:13px var(--mono);background:var(--soft);padding:1px 4px}.md pre code{padding:0}
 .md blockquote{margin:10px 0;padding:2px 14px;border-left:2px solid var(--fg);color:var(--muted)}.md hr{border:0;border-top:1px solid var(--line)}.files{columns:2}
+.timeline{margin:36px 0 0;overflow-x:auto}.timeline ol{list-style:none;display:flex;gap:0;padding:0 0 4px;margin:0;min-width:max-content}.timeline li{position:relative;width:170px;padding:22px 14px 0 0;margin:0;border-top:2px solid var(--line)}.timeline li::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--muted)}
+.timeline li.done{border-top-color:var(--fg)}.timeline li.done::before{background:var(--fg);border-color:var(--fg)}.timeline li.today::before{width:16px;height:16px;top:-9px;border:3px solid var(--fg)}.timeline li.doing::before{border-color:var(--fg)}.timeline li.next .what{color:var(--muted)}
+.timeline .when{display:block;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.timeline .what{display:block;font-size:14px;line-height:1.35;margin-top:4px}.timeline .note{display:block;font:11px var(--mono);color:var(--muted);margin-top:4px}
 footer{color:var(--muted);font-size:11px;margin-top:72px;padding-top:14px;border-top:1px solid var(--line)}
 @media (max-width:640px){main{padding-top:36px}.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(3){border-left:0;padding-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.goals{grid-template-columns:1fr}.goals>div:nth-child(even){padding-left:0;border-left:0}dl{grid-template-columns:1fr}dt{margin-top:8px}.files{columns:1}nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}nav button{margin-left:0}.phases li{font-size:10px}article{padding:16px}}
 @media print{nav{display:none}details>*{display:block}article{break-inside:avoid}}
@@ -2065,14 +2093,15 @@ footer{color:var(--muted);font-size:11px;margin-top:72px;padding-top:14px;border
 ${m.goals.purpose ? `<p class="lede">${esc(m.goals.purpose)}</p>` : ''}
 <p class="meta">${m.stage ? `<span>Stage ${esc(m.stage)}</span>` : ''}<span>${m.env.url ? `<a href="${esc(m.env.url)}">${esc(m.env.url)}</a>` : 'Not in production yet'}</span>${m.env.preview ? `<span>Previews ${esc(m.env.preview[1] || '')}</span>` : ''}${m.goals.updated ? `<span>Last change ${esc(m.goals.updated)}</span>` : ''}</p>
 <div class="stats">${counts.filter((c) => c[2] !== null).map(([id, label, n]) => `<a class="stat" href="#${id}"><b>${n}</b><span>${label}</span></a>`).join('')}</div>
+${timeline}
 <nav>${counts.map(([id, label, n]) => `<a href="#${id}">${label}${n === null ? '' : ` <b>${n}</b>`}</a>`).join('')}<button type="button" data-open="1">Open all</button><button type="button" data-open="0">Close all</button></nav>
 <h2 id="goals"><span class="n">01</span>Goals</h2>${goalsHtml}
 <h2 id="decisions"><span class="n">02</span>Open decisions</h2>${decideHtml}
-<h2 id="progress"><span class="n">03</span>In progress</h2>${m.progress.map(card).join('\n') || none('Nothing open.')}
+<h2 id="progress"><span class="n">03</span>In progress</h2>${workNow}${m.progress.map(card).join('\n') || none('Nothing open.')}
 <h2 id="next"><span class="n">04</span>Next</h2>${nextItems.length ? `<ul class="next">${nextItems.join('')}</ul>` : none('Nothing planned: the roadmap has no Next.')}
 <h2 id="done"><span class="n">05</span>Done</h2>${m.done.map((d) => card({ ...d, closed: true })).join('\n') || none('No initiative closed yet.')}${decisionDocs ? `<h4 class="label">Decisions taken, newest first</h4>${decisionDocs}` : ''}
 <h2 id="memory"><span class="n">06</span>Project memory</h2>${m.memory.map((p) => doc(p)).join('')}${logs ? `<h4 class="label">Question logs outside an initiative</h4>${logs}` : ''}${m.reviews.length ? `<h4 class="label">Product reviews</h4>${m.reviews.map((p) => doc(p)).join('')}` : ''}
-<footer>Generated by ${esc(m.stamp)}, with STATUS.md. Regenerated on every state change and session start; edit the files, not this page.</footer>
+<footer>Generated by ${esc(m.stamp)}. Regenerated on every state change and session start; edit the files, not this page.</footer>
 </main>
 <script>
 // A link to something inside a closed section opens every section around it; the buttons open or close them all.
@@ -2084,32 +2113,11 @@ document.querySelectorAll('nav button').forEach(function(b){b.onclick=function()
   // Written only when something besides the date line changed, so a session start leaves the checkout clean.
   const undated = (t) => t.replace(/(Generated by BuilderOS \S+ on )\d{4}-\d{2}-\d{2}/g, '$1');
   const same = (f, text) => undated(read(f) || '') === undated(text);
-  for (const [f, text] of [[path.join(BOS, 'index.html'), html], [path.join(BOS, 'STATUS.md'), statusMarkdown(m, href)]]) if (!same(f, text)) fs.writeFileSync(f, text);
-  if (!quiet) console.log(`Wrote ${rel(path.join(BOS, 'index.html'))} and ${rel(path.join(BOS, 'STATUS.md'))}: ${m.decide.length} open decision${m.decide.length === 1 ? '' : 's'}, ${m.progress.length} in progress, ${m.done.length} done.`);
+  const page = path.join(BOS, 'index.html');
+  if (!same(page, html)) fs.writeFileSync(page, html);
+  if (!quiet) console.log(`Wrote ${rel(page)}: ${m.decide.length} open decision${m.decide.length === 1 ? '' : 's'}, ${m.progress.length} in progress, ${m.done.length} done.`);
 }
 
-function statusMarkdown(m, href) {
-  const cell = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
-  const md = (p, label) => `[${label || path.basename(p)}](${href(p)})`;
-  const out = [`# ${m.name}: status`, '', `Generated by ${m.stamp} from the project's files, with index.html. Do not edit it: change the files it reads and it regenerates.`, ''];
-  out.push(`${m.stage ? `Stage ${m.stage} · ` : ''}${m.env.url ? `production ${m.env.url}` : 'not in production yet'}`, '', '## Goals', '');
-  const g = m.goals;
-  const goalLines = [g.purpose && `- **Purpose:** ${g.purpose}`, g.problem && `- **Problem:** ${g.problem}`, g.who && `- **Who has it:** ${g.who}`, g.northStar && `- **North Star:** ${g.northStar}`,
-    ...[...m.progress.filter((c) => !c.paused), ...m.done].filter((c) => c.goal && (c.goal.target || c.goal.bet)).map((c) => `- **${c.title}:** ${c.goal.target ? `${c.goal.baseline || '?'} → ${c.goal.target}` : ''}${c.goal.target && c.goal.bet ? '; ' : ''}${c.goal.bet ? `bet: ${c.goal.bet}` : ''}`)].filter(Boolean);
-  out.push(...(goalLines.length ? goalLines : ['No goal written yet.']), '', '## Open decisions', '');
-  if (m.decide.length) out.push('| Decision | Blocks | Since |', '|----------|--------|-------|', ...m.decide.map((d) => `| ${d.file ? md(d.file, cell(d.what)) : cell(d.what)} | ${cell(d.blocks)} | ${d.since || ''} |`));
-  else out.push('Nothing waits on a person.');
-  out.push('', '## In progress', '');
-  if (m.progress.length) out.push(...m.progress.flatMap((c) => [`- **${c.title}** (${c.track}, ${c.paused ? 'paused' : `phase ${c.phase} ${PHASES[c.phase]}`})${c.failed.length ? `: gate ${c.phase} failed on ${c.failed.join(', ')}` : ''}${c.owner ? `, ${c.owner}` : ''}${c.docs.length ? ` · ${c.docs.map((p) => md(p)).join(' · ')}` : ''}${c.preview ? ` · try it: ${c.preview}` : ''}`,
-    ...(c.thread ? [c.thread.building && `  - Building: ${c.thread.building}`, c.thread.why && `  - Why: ${c.thread.why}`, c.thread.done && `  - Done when: ${c.thread.done}`, c.thread.not && `  - Not: ${c.thread.not}`, `  - Now: ${c.thread.now}`, c.thread.last && `  - Last: ${c.thread.last}`].filter(Boolean) : [])]));
-  else out.push('Nothing open.');
-  out.push('', '## Next', '');
-  const next = [...m.progress.map((c) => `- **${c.title}**: ${c.next}`), ...m.roadmapNext.map((r) => `- **${r.what}** (roadmap)${r.why ? `: ${r.why}` : ''}${r.first ? `. First: ${r.first}` : ''}`), ...m.later.map((l) => `- Later: ${l}`)];
-  out.push(...(next.length ? next : ['Nothing planned: the roadmap has no Next.']), '', '## Done', '');
-  out.push(...(m.done.length ? m.done.map((d) => `- **${d.title}**: ${d.outcome}${d.learning ? `. ${d.learning}` : ''}${d.date ? ` (${d.date})` : ''}`) : ['No initiative closed yet.']));
-  if (m.decided.length) out.push('', 'Decisions taken:', '', ...m.decided.map((d) => `- ${md(path.join(BOS, 'decisions', `${d.name}.md`), d.name)}${d.date ? ` (${d.date})` : ''}`));
-  return `${out.join('\n')}\n`;
-}
 
 // The change track owes six things: scope, criteria with their tests, the impact on what it touches, tests
 // green against the baseline, the scope check, a release with its rollback (gate 6). Everything else in
@@ -2719,6 +2727,9 @@ function runCheck() {
   const stamp = started_at.replace(/[:.]/g, '-');
   const dir = path.join(init.dir, 'evidence', 'runs');
   fs.mkdirSync(dir, { recursive: true });
+  // One capture per label: an earlier one no document cites is replaced, so a slice keeps its final check, not every try.
+  const cited = DOC_FILES.concat(ARTIFACTS, [REQUEST, 'DESIGN.md']).map((f) => readFile(path.join(init.dir, f)) || '').join('\n');
+  for (const f of fs.readdirSync(dir)) if (f.startsWith(`${label}-`) && /^\d{4}-/.test(f.slice(label.length + 1)) && !cited.includes(f.replace(/\.(log|json)$/, ''))) fs.rmSync(path.join(dir, f));
   const outputFile = path.join(dir, `${label}-${stamp}.log`);
   const recordFile = path.join(dir, `${label}-${stamp}.json`);
   const output = (result.stdout || '') + (result.stderr || '') + (result.error ? '\n' + result.error.message : '');
@@ -2763,15 +2774,15 @@ function runGate(which) {
   results.push({ id: 'E.3', status: long.length ? 'fail' : 'pass', detail: long.length ? `${long.join('; ')}: keep what the next phase needs, move what happened to LOG.md, cut the rest` : 'within the word caps' });
   // The thread: what we are building and why, in two sentences at the top, the first thing anyone reads.
   if (init) {
-    const top = readFile(path.join(dir, 'BRIEF.md')) ?? readFile(path.join(dir, 'CHANGE.md'));
+    const top = topDoc(dir);
     const lacking = top === null ? null : ['Building', 'Why'].filter((f) => !nonEmpty(field(top, f)));
     results.push(top === null ? { id: 'E.4', status: 'warn', detail: 'one file per phase and no thread: `bos.mjs migrate --layout`, then write **Building:** and **Why:** with the person' }
-      : { id: 'E.4', status: lacking.length ? 'fail' : 'pass', detail: lacking.length ? `no ${lacking.map((f) => `**${f}:**`).join(' or ')} at the top of ${top === readFile(path.join(dir, 'BRIEF.md')) ? 'BRIEF.md' : 'CHANGE.md'}: one sentence each, what this builds and why` : 'the thread is written' });
+      : { id: 'E.4', status: lacking.length ? 'fail' : 'pass', detail: lacking.length ? `no ${lacking.map((f) => `**${f}:**`).join(' or ')} at the top of ${['INITIATIVE.md', 'BRIEF.md', 'CHANGE.md'].find((f) => fs.existsSync(path.join(dir, f)))}: one sentence each, what this builds and why` : 'the thread is written' });
   }
   // The intent: who it is for, what the person will see when it is done, what it must not become. Asked once, before
   // any phase, so a change of direction surfaces on day one; an initiative already under way is reminded, not stopped.
   if (init) {
-    const top = readFile(path.join(dir, 'BRIEF.md')) ?? readFile(path.join(dir, 'CHANGE.md'));
+    const top = topDoc(dir);
     if (top !== null) {
       const lacking = INTENT.filter((f) => !nonEmpty(field(top, f)));
       const entry = [0, 'C', 'M', 'N'].includes(n);
@@ -2980,7 +2991,8 @@ function nextStep(i) {
   const coverage = p === 0 && ['feature', 'change', 'build'].includes(s.track) ? (s.track === 'change' ? `write ${REQUEST} with its mandate, then the mandate check (\`gate M\`, \`cover --m4\`)` : s.track === 'build' ? `write ${REQUEST} with the need, then the need check (\`gate N\`, \`cover --n5\`)` : `write ${REQUEST} with its evidence, then the coverage check (\`gate C\`, \`cover --c4\`)`) : null;
   const round = openRound(s);
   const waiting = round ? `the round asked ${round.at.slice(0, 16).replace('T', ' ')} waits for the person; meanwhile draft ahead on its recommended options, each block marked provisional (pressure-testing)` : null;
-  return status === 'answered' ? 'the spike is answered; reclassify to continue' : waiting || coverage || `${status === 'in_progress' ? 'finish' : 'start'} phase ${p} ${PHASES[p]} (skill: ${PHASE_SKILLS[p]})`;
+  const rows = p === 5 && status === 'in_progress' && fs.existsSync(WORK) && /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(field(section(read(path.join(i.dir, ARTIFACTS[5])) || '', 'Plan') || '', 'Accepted') || '') ? 'build the plan one slice at a time as WORK.md rows (Where: this initiative), each closed when a person tried it; record gate 5 once the last row is tried' : null;
+  return status === 'answered' ? 'the spike is answered; reclassify to continue' : waiting || coverage || rows || `${status === 'in_progress' ? 'finish' : 'start'} phase ${p} ${PHASES[p]} (skill: ${PHASE_SKILLS[p]})`;
 }
 
 function brief() {
@@ -2993,20 +3005,31 @@ function brief() {
   const local = readJSON(path.join(BOS, 'local.json'));
   if (local && local.context) { try { const { context: _, ...rest } = local; writeJSON(path.join(BOS, 'local.json'), rest); } catch { /* the line stays short until it changes */ } }
   const lines = [];
+  const w = loadWork();
+  const askedRound = active && openRound(active.state);
+  if (w) lines.push(...workLines(w, askedRound ? `the round asked ${String(askedRound.at).slice(0, 10)} on ${active.state.title || active.slug}` : ''));
   if (!active) {
     const open = all.filter((i) => (i.state.status || 'open') !== 'closed');
     lines.push(`${product}: ${open.length ? `${open.length} open initiatives and none active on this checkout; ask which one` : 'no open initiative; start one with initialization'}.`);
   } else {
     const s = active.state;
     const p = s.current_phase ?? 0;
-    lines.push(`${product} · ${s.title || active.slug} (${s.track || 'product'} track, cycle ${s.cycle || 1}): phase ${p} ${PHASES[p]}, ${lastGate(s)}${claimNote(s) ? `, ${claimNote(s)}` : ''}.`);
+    const head = `${product} · ${s.title || active.slug} (${s.track || 'product'} track, cycle ${s.cycle || 1}): phase ${p} ${PHASES[p]}, ${lastGate(s)}${claimNote(s) ? `, ${claimNote(s)}` : ''}`;
     const ov = overrides(s);
-    lines.push(ov.length ? `Overrides in force: phase ${ov.join('; phase ')}.` : 'No overrides.');
+    // With a work list the briefing opens on the work; the initiative is one line, its next step folded in.
     const ap = appetite(active);
-    if (ap) lines.push(`${ap.line}.`);
-    const dec = decisions();
-    if (dec.length) lines.push(`Latest decision: ${dec[dec.length - 1].name}.`);
-    lines.push(`Next: ${nextStep(active)}.`);
+    if (w) {
+      lines.push(`${head}; next on it: ${nextStep(active)}.`);
+      if (ov.length) lines.push(`Overrides in force: phase ${ov.join('; phase ')}.`);
+      if (ap && ap.over) lines.push(`${ap.line}.`);
+    } else {
+      lines.push(`${head}.`);
+      lines.push(ov.length ? `Overrides in force: phase ${ov.join('; phase ')}.` : 'No overrides.');
+      if (ap) lines.push(`${ap.line}.`);
+      const dec = decisions();
+      if (dec.length) lines.push(`Latest decision: ${dec[dec.length - 1].name}.`);
+      lines.push(`Next: ${nextStep(active)}.`);
+    }
     const others = all.filter((i) => i !== active && (i.state.status || 'open') !== 'closed');
     if (others.length) lines.push(`Also open: ${others.map((i) => `${i.state.title || i.slug} (phase ${i.state.current_phase ?? 0}, ${i.state.status || 'open'})`).join('; ')}.`);
   }
@@ -3057,10 +3080,117 @@ function brief() {
   for (const i of all) if (rp.has(i.slug) && rp.get(i.slug) !== (i.state.current_phase ?? 0)) attention.push(`ROADMAP.md shows ${i.slug} at phase ${rp.get(i.slug)}, its state says ${i.state.current_phase}; regenerate with \`bos.mjs roadmap\``);
   for (const m of loadMaps()) { if (!m.done) lines.push(mapLine(m)); attention.push(...m.problems.map((pr) => `map ${m.slug}: ${pr}`)); }
   for (const l of loadGrillingLogs()) { const gl = grillLine(l); if (gl) lines.push(gl); attention.push(...l.problems.map((pr) => `question log ${l.name}: ${pr}`)); }
-  console.log(lines.slice(0, 6).join('\n'));
+  if (w) attention.push(...workAttention(w));
+  console.log(lines.slice(0, w ? 9 : 6).join('\n'));
   if (attention.length) console.log(`Attention: ${attention.join('; ')}.`);
   // The status page follows hand edits too (a question log, a decision file): the session start rewrites it.
   try { writePage(true); } catch { /* a read-only checkout still gets its briefing */ }
+}
+
+// ---------- work list ----------
+
+// .builderos/WORK.md: every piece of work on the product, one row each, kept by `bos.mjs work`. ROADMAP.md says where
+// the product goes and the initiatives hold the reasoning; this file says what is being done, what is next, what was
+// built and nobody tried yet, and what waits on a person. The briefing opens with it, so a session starts where the
+// last one stopped. Rows in Open are in the order they will be done; Closed holds done and dropped, newest first.
+const WORK = path.join(BOS, 'WORK.md');
+const WORK_STATUS = ['todo', 'doing', 'to try', 'done', 'dropped'];
+const WORK_COLS = ['#', 'What', 'Status', 'Who', 'Waits on', 'Where', 'Try', 'Updated'];
+const WORK_HEAD = `# WORK
+
+The work list: one row per piece of work, in the format of BuilderOS references/memory-templates.md. Open rows are in the order they will be done. Something a person can try goes to \`to try\` with how to try it, and to Closed as \`done\` only with "tried: {person}: what they saw". The session ends by rewriting Last session.
+
+## Open
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
+
+## Closed
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
+`;
+const isAgent = (who) => !nonEmpty(who) || AGENT_NAME.test(String(who).trim());
+function loadWork() {
+  const md = read(WORK);
+  if (md === null) return null;
+  const rows = (sec, closed) => tableRows(section(md, sec)).filter((r) => /^\d+$/.test(r[0] || '')).map((r) => {
+    const it = Object.fromEntries(WORK_COLS.map((c, k) => [c, (r[k] || '').trim()]));
+    return { n: Number(it['#']), what: it.What, status: (it.Status || (closed ? 'done' : 'todo')).toLowerCase(), who: it.Who, waits: it['Waits on'], where: it.Where, try: it.Try, updated: it.Updated, closed };
+  });
+  const last = section(md, 'Last session');
+  const lastSession = last && nonEmpty(field(last, 'Did')) ? { date: (field(last, 'Date') || '').split('·')[0].trim(), by: field(last, 'By'), did: field(last, 'Did'), stopped: field(last, 'Stopped at'), next: field(last, 'Next'), branch: field(last, 'Branch') } : null;
+  const open = rows('Open', false);
+  const closed = rows('Closed', true);
+  const problems = [...open, ...closed].filter((x) => !WORK_STATUS.includes(x.status)).map((x) => `#${x.n} has status "${x.status}" (${WORK_STATUS.join(', ')})`);
+  return { md, open, closed, last: lastSession, problems };
+}
+// What waits on a person: rows a person holds, rows waiting on one, and everything built that nobody tried.
+function workWaits(w) {
+  const mine = w.open.filter((x) => ['todo', 'doing'].includes(x.status) && !isAgent(x.who));
+  const toTry = w.open.filter((x) => x.status === 'to try');
+  return { mine, toTry };
+}
+const workName = (x, n = 90) => `#${x.n} ${gist(x.what, n).replace(/[.;:]$/, '')}`;
+const waitsOn = (x) => (nonEmpty(x.waits) ? ` (waits on ${gist(x.waits, 60).replace(/[.;:…]+$/, '')})` : '');
+function workLines(w, round) {
+  const lines = [];
+  const l = w.last;
+  const b = gitState();
+  if (l) lines.push(`Last session (${l.date}${l.by ? `, ${l.by}` : ''}): ${gist(l.did, 160)}${l.stopped && !/^a clean point$/.test(l.stopped) ? ` Stopped at: ${gist(l.stopped, 120)}` : ''}${b ? ` ${b}` : ''}`);
+  else if (b) lines.push(`No session handoff yet. ${b}`);
+  const doing = w.open.filter((x) => x.status === 'doing');
+  lines.push(doing.length ? `Doing: ${doing.slice(0, 3).map((x) => `${workName(x)}${nonEmpty(x.who) ? ` (${x.who})` : ''}`).join('; ')}${doing.length > 3 ? `; and ${doing.length - 3} more` : ''}.` : 'Doing: nothing in progress.');
+  const todo = w.open.filter((x) => x.status === 'todo' && isAgent(x.who));
+  const nextUp = l && nonEmpty(l.next) ? `${gist(l.next, 120)}; then ` : '';
+  lines.push(todo.length || nextUp ? `Next: ${nextUp}${todo.slice(0, 3).map((x) => `${workName(x)}${waitsOn(x)}`).join('; ') || 'nothing else queued'}.` : 'Next: nothing queued in WORK.md.');
+  const { mine, toTry } = workWaits(w);
+  const bits = [];
+  if (round) bits.push(round);
+  if (mine.length) bits.push(mine.slice(0, 3).map((x) => `${workName(x)} (${x.who})`).join('; ') + (mine.length > 3 ? `; and ${mine.length - 3} more` : ''));
+  if (toTry.length) bits.push(`${toTry.length} built and never tried (${toTry.slice(0, 2).map((x) => workName(x, 50)).join('; ')}${toTry.length > 2 ? '; …' : ''})`);
+  if (bits.length) lines.push(`Waiting on you: ${bits.join('; ')}.`);
+  return lines;
+}
+// The branch and what is not committed: where the last session left the code.
+function gitState() {
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') return '';
+  const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
+  const dirty = (git('status', '--porcelain') || '').split('\n').filter((x) => x.trim() && !/\.builderos\/(index\.html|STATUS\.md|local\.json)$/.test(x)).length;
+  return branch ? `On ${branch}${dirty ? `, ${dirty} file${dirty === 1 ? '' : 's'} not committed` : ''}.` : '';
+}
+// Commits to the code since WORK.md last changed: the list says less than what was done.
+function workBehind() {
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') return 0;
+  const since = git('log', '-1', '--format=%H', '--', path.relative(ROOT, WORK) || WORK);
+  if (!since) return 0;
+  const n = Number(git('rev-list', '--count', `${since}..HEAD`, '--', '.', ':(exclude).builderos')) || 0;
+  return n;
+}
+function workAttention(w) {
+  const out = [...w.problems.map((p) => `WORK.md: ${p}`)];
+  const behind = workBehind();
+  if (behind) out.push(`${behind} commit${behind === 1 ? '' : 's'} to the code since WORK.md last changed: bring it up to date (what is done, doing, to try, next) and rewrite Last session`);
+  const now = Date.now();
+  const stale = w.open.filter((x) => x.status === 'doing' && validDate(x.updated) && (now - Date.parse(x.updated)) / DAY > 7);
+  if (stale.length) out.push(`${stale.map((x) => `#${x.n}`).join(', ')} doing for more than 7 days: still in progress, back to todo, or done`);
+  const unproven = w.closed.filter((x) => x.status === 'done' && !/^(tried:|nothing to try:)/i.test(x.try || ''));
+  if (unproven.length) out.push(`${unproven.map((x) => `#${x.n}`).join(', ')} done with no "tried: {person}: what they saw" nor "nothing to try: why" in Try: built is not done until a person tried it`);
+  const byAgent = w.closed.filter((x) => /^tried:\s*(agent|model|claude|codex|ai|auto)\b/i.test(x.try || ''));
+  if (byAgent.length) out.push(`${byAgent.map((x) => `#${x.n}`).join(', ')} tried by the agent: a person tries it`);
+  const misplaced = [...w.open.filter((x) => ['done', 'dropped'].includes(x.status)), ...w.closed.filter((x) => !['done', 'dropped'].includes(x.status))];
+  if (misplaced.length) out.push(`${misplaced.map((x) => `#${x.n}`).join(', ')} in the wrong table: Open holds todo, doing and to try; Closed holds done and dropped`);
+  return out;
+}
+// `bos.mjs work`: the board, read from WORK.md. The model edits the file itself, in the format of
+// references/memory-templates.md; the script only reads it and names what breaks the rules.
+function work() {
+  if (!fs.existsSync(BOS)) die('no .builderos/ here: initialize the project first');
+  const w = loadWork();
+  if (!w) { console.log('No WORK.md yet: write .builderos/WORK.md in the format of references/memory-templates.md (init creates an empty one).'); return; }
+  console.log(workLines(w).join('\n'));
+  const { toTry } = workWaits(w);
+  if (toTry.length > 2) console.log(`To try: ${toTry.slice(0, 8).map((x) => `${workName(x, 60)}${nonEmpty(x.try) ? `: ${gist(x.try, 90)}` : ''}`).join('; ')}${toTry.length > 8 ? `; and ${toTry.length - 8} more in WORK.md` : ''}.`);
+  const att = workAttention(w);
+  if (att.length) console.log(`Attention: ${att.join('; ')}.`);
 }
 
 // ---------- wayfinding maps ----------
@@ -3206,7 +3336,8 @@ function outcomeOf(s) {
 function roadmap() {
   const p = path.join(BOS, 'ROADMAP.md');
   const rm = read(p);
-  if (!rm) die('no .builderos/ROADMAP.md');
+  // Since 3.9 the work list is WORK.md and the direction is PRODUCT.md: a project without ROADMAP.md only refreshes the page.
+  if (!rm) { writePage(true); return; }
   const all = loadInitiatives();
   const keep = (sec, slugCol, col) => {
     const m = new Map();
@@ -3257,7 +3388,7 @@ function roadmap() {
 
 function newInitiative(slug) {
   if (!slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) die('new needs a lowercase hyphenated slug');
-  if (!fs.existsSync(path.join(BOS, 'ROADMAP.md'))) die('no .builderos/ROADMAP.md: run `bos.mjs init` first');
+  if (!fs.existsSync(BOS)) die('no .builderos/: run `bos.mjs init` first');
   // Accepted aliases: internal (build before 3.8.0), startup (the product track by the name people use for it).
   const track = { internal: 'build', startup: 'product' }[opt('--track')] || opt('--track');
   if (!TRACKS.includes(track)) die('new needs --track spike|change|build|feature|product: classify the work and say why before creating it (references/lifecycle-setup.md, Tracks); on an existing product a change with a mandate (bug, debt, compliance, contract) is change, a new behavior to bet on is feature; an idea whose what is clear and whose how is open is build (the default); product only when the problem itself is unproven or discovery was asked for');
@@ -3277,15 +3408,14 @@ function newInitiative(slug) {
   writeJSON(path.join(dir, 'state.json'), state);
   writeJSON(path.join(BOS, 'local.json'), { active: slug });
   roadmap();
-  console.log(`Created initiatives/${slug}/ (${track}, ${state.mode}), active on this checkout. Other open initiatives are now paused. Open ${track === 'change' ? 'CHANGE.md' : 'BRIEF.md'} with the thread and the intent (**Building:**, **Why:**, **For:**, **Done when:**, **Not:**), one line each from the intent round with the person.`);
+  console.log(`Created initiatives/${slug}/ (${track}, ${state.mode}), active on this checkout. Other open initiatives are now paused. Open ${['change', 'build'].includes(track) ? 'INITIATIVE.md (every part of this initiative, one # heading each)' : 'BRIEF.md'} with the thread and the intent (**Building:**, **Why:**, **For:**, **Done when:**, **Not:**), one line each from the intent round with the person.`);
 }
 
 // The project memory a first run needs, and nothing invented: the folders, an empty roadmap, the ignore lines.
 // PRODUCT.md and TECH.md are written with the person (references/lifecycle-setup.md, step 5); init never guesses them.
 function initProject() {
   for (const d of ['decisions', 'evidence', 'initiatives']) fs.mkdirSync(path.join(BOS, d), { recursive: true });
-  const rm = path.join(BOS, 'ROADMAP.md');
-  if (!fs.existsSync(rm)) fs.writeFileSync(rm, `# ROADMAP\n\n**Verified:** ${new Date().toISOString().slice(0, 10)}\n\n## Direction\nWritten from PRODUCT.md once it exists.\n\n## Now\n| Initiative | Track | Phase | Bet in one line | Folder |\n|------------|-------|-------|-----------------|--------|\n\n## Done\n| Initiative | Outcome | Learning | Date |\n|------------|---------|----------|------|\n`);
+  if (!fs.existsSync(WORK)) fs.writeFileSync(WORK, WORK_HEAD);
   const gi = path.join(ROOT, '.gitignore');
   const have = read(gi) || '';
   const add = ['.builderos/local.json', '.builderos/media/'].filter((l) => !have.split('\n').includes(l));
@@ -3630,7 +3760,7 @@ function kill(init, n) {
   s.history = [...(s.history || []), { at: now, event: 'closed', phase: n, verdict: 'killed', reason }];
   writeJSON(path.join(init.dir, 'state.json'), s);
   roadmap();
-  console.log(`${init.slug} killed at phase ${n} ${PHASES[n]}: ${reason}. Write what it taught in ROADMAP.md → Done.`);
+  console.log(`${init.slug} killed at phase ${n} ${PHASES[n]}: ${reason}. Write what it taught at the end of its document, and close its rows in WORK.md.`);
 }
 
 // The appetite the bet declared, against the days since phase 3 passed. Past it, the work stops for a decision.
@@ -3778,6 +3908,8 @@ function doctor() {
   for (const f of ['PRODUCT.md', 'TECH.md', 'AGENTS.md']) add(fs.existsSync(path.join(ROOT, f)) ? 'ok' : f === 'AGENTS.md' ? 'warn' : 'fail', f, fs.existsSync(path.join(ROOT, f)) ? 'present' : f === 'AGENTS.md' ? 'missing: run agents-md so a new session finds the memory' : 'missing: project memory is incomplete');
   const agents = read(path.join(ROOT, 'AGENTS.md')) || '';
   if (agents) add(/builderos|\.builderos\//i.test(agents) ? 'ok' : 'warn', 'AGENTS.md block', /builderos|\.builderos\//i.test(agents) ? 'names BuilderOS' : 'no BuilderOS block: run agents-md');
+  const wk = loadWork();
+  add(wk ? (wk.problems.length ? 'warn' : 'ok') : 'warn', 'Work list', wk ? (wk.problems.length ? wk.problems.join('; ') : `${wk.open.length} open, ${wk.closed.length} closed${wk.last ? `, last handoff ${wk.last.date}` : ', no handoff yet'}`) : 'no .builderos/WORK.md: write it in the format of references/memory-templates.md (init creates an empty one)');
   if (read(path.join(BOS, 'state.json'))) add('fail', 'Schema', 'schema 1 state at .builderos/state.json: run `bos.mjs migrate`');
   for (const i of loadInitiatives()) {
     const name = `Initiative ${i.slug}`;
@@ -4056,7 +4188,12 @@ function context() {
   }
   let active;
   try { active = resolveActive(loadInitiatives()); } catch { return; }
-  if (!active || (active.state.status || 'open') !== 'open') return;
+  // The work list is the one file every session keeps true: one short line on every message says so.
+  const keepWork = fs.existsSync(WORK) ? 'Keep .builderos/WORK.md true as you work: a new ask is a row, rows move as the work does, Last session rewritten before stopping' : '';
+  if (!active || (active.state.status || 'open') !== 'open') {
+    if (keepWork) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: `BuilderOS: ${keepWork}.` } }));
+    return;
+  }
   const s = active.state;
   const p = s.current_phase ?? 0;
   const dir = path.join(INIT_DIR, active.slug);
@@ -4072,7 +4209,7 @@ function context() {
   if (ov.length) bits.push(`overrides in force: phase ${ov.join('; phase ')}`);
   const ap = appetite(active);
   if (ap && ap.over) bits.push(ap.line);
-  const against = [...(INTENT.some((f) => nonEmpty(field(readFile(path.join(dir, 'BRIEF.md')) ?? readFile(path.join(dir, 'CHANGE.md')) ?? '', f))) ? ['the intent on top of the brief (For, Done when, Not)'] : []), 'decisions/', `the PRODUCT.md non-goals${nonGoals ? ` (${nonGoals})` : ''}`, 'the conditions earlier phases set'];
+  const against = [...(INTENT.some((f) => nonEmpty(field(topDoc(dir) ?? '', f))) ? ['the intent on top of the brief (For, Done when, Not)'] : []), 'decisions/', `the PRODUCT.md non-goals${nonGoals ? ` (${nonGoals})` : ''}`, 'the conditions earlier phases set'];
   if (oos) against.push(`the spec's out-of-scope (${oos} items)`);
   bits.push(`If this message asks for product work, check it against ${against.join(', ')}; name a collision in at most two lines, then continue`);
   const full = bits.join('. ') + '.';
@@ -4084,7 +4221,7 @@ function context() {
   const digest = createHash("sha1").update(full).digest('hex').slice(0, 12);
   const same = session && local.context && local.context.session === session && local.context.digest === digest;
   if (!same && session) { try { writeJSON(localPath, { ...local, context: { session, digest } }); } catch { /* the full line prints again next time */ } }
-  const text = same ? `BuilderOS · ${s.title || active.slug}: phase ${p} ${PHASES[p]}, unchanged since the last message; check product work against the standing conditions above.` : full;
+  const text = (same ? `BuilderOS · ${s.title || active.slug}: phase ${p} ${PHASES[p]}, unchanged since the last message; check product work against the standing conditions above.` : full) + (keepWork ? ` ${keepWork}.` : '');
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }));
 }
 
@@ -4119,7 +4256,8 @@ else if (cmd === 'doctor') doctor();
 else if (cmd === 'claim') claim();
 else if (cmd === 'round') round();
 else if (cmd === 'flows') flows();
+else if (cmd === 'work') work();
 else {
-  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
+  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | work | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
   process.exit(cmd ? 2 : 0);
 }

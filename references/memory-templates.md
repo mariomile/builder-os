@@ -1,8 +1,10 @@
 # Memory templates
 
-The formats of the project files BuilderOS writes besides state: `ROADMAP.md`, `TECH.md`, `DOMAIN.md` and an ADR. Read the one you are writing; the layout, `state.json` and the rules are in [the state schema](builderos-state-schema.md).
+The formats of the project files BuilderOS writes besides state: `WORK.md`, `ROADMAP.md` (projects from before 3.9), `TECH.md`, `DOMAIN.md` and an ADR. Read the one you are writing; the layout, `state.json` and the rules are in [the state schema](builderos-state-schema.md).
 
-## ROADMAP.md
+## ROADMAP.md (projects from before 3.9)
+
+New projects have no `ROADMAP.md`: the direction is in `PRODUCT.md`, the work in `WORK.md`, the timeline on the status page. An older project keeps it in this format until its open lines move to `WORK.md`.
 
 ```markdown
 # Roadmap — {Product}
@@ -31,6 +33,37 @@ The formats of the project files BuilderOS writes besides state: `ROADMAP.md`, `
 ```
 
 `ROADMAP.md` is an index, not a store: each line points at the folder or ADR that holds the detail, and never restates it. Only `Direction`, `Next` and `Later` are written by hand. `Now` and `Done and dropped` are regenerated from the initiative states whenever one is created, changes phase or closes (`node scripts/bos.mjs roadmap` does it where commands run); when a table and a state disagree, the state wins. `Verified` moves only when someone re-reads the Direction and confirms it still holds.
+
+## WORK.md
+
+The work list, one per checkout, written by the model (and by a person when they like) as the work moves; `bos.mjs` only reads it, for the briefing, the status page and its checks. Rows in Open are in the order they will be done; numbers never repeat. Keep the headings and the columns exact.
+
+```markdown
+# WORK
+
+{one paragraph: what the file is and how rows move}
+
+## Last session
+**Date:** 2026-11-30 · **By:** Dana
+**Branch:** feat/scheduled-exports
+**Did:** the schedule form, saved and listed
+**Stopped at:** the cron job is half written, not committed
+**Next:** finish the cron job, then mark #4 built
+
+## Open
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
+| 4 | Scheduled exports | doing | | | initiatives/scheduled-exports, PR #12 | | 2026-11-30 |
+| 6 | Give the reporting key | todo | Dana | | | | 2026-11-29 |
+| 3 | Slack delivery | to try | | the Slack app | PR #14 | post to #test and check the message | 2026-11-28 |
+
+## Closed
+| # | What | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|
+| 1 | Export to CSV | done | | | PR #9 | tried: Dana: the file opens in Excel 2026-11-27 | 2026-11-27 |
+```
+
+**Status** is `todo`, `doing`, `to try` (built, waiting for a person to try it), `done` or `dropped`. **Who** is empty for the agent and names the person for what only they can do (a key, an account, a decision); those rows, and every `to try`, are what waits on them. **Where** points at the initiative, the PR or the branch, never restates them. A row that a person can see moves to Closed as `done` only with Try rewritten to `tried: {person}: what they saw {date}`; work with nothing to see closes with `nothing to try: {why}`; a dropped row keeps `dropped: {why}`. **Last session** is rewritten before every session ends. One row per piece of work a session can finish or a person can do; an initiative's slices stay in its `PLAN.md`, and its row here points at it.
 
 ## TECH.md
 

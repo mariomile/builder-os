@@ -78,7 +78,6 @@ test('the status page carries the thread of each initiative: building, why, now'
   assert.match(html, /<dt>Building<\/dt><dd>a reminder that cuts no-shows<\/dd>/);
   assert.match(html, /<dt>Why<\/dt><dd>clinics lose a slot a day to patients who forget<\/dd>/);
   assert.match(html, /<dt>Now<\/dt><dd>phase 6 Ship<\/dd>/);
-  assert.match(p.read('.builderos/STATUS.md'), /  - Building: a reminder that cuts no-shows/);
 });
 
 test('the briefing flags a plan kept outside .builderos and more open initiatives than anyone holds', (t) => {

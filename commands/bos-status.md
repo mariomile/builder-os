@@ -13,7 +13,7 @@ Renders the pipeline state. Read-only — never advances a phase, never writes s
 ## Steps
 
 1. Read the active initiative's `state.json` (resolved per the schema, Active Initiative). If missing, say so and offer `/builder-os:bos-init`.
-2. Read `PRODUCT.md` for the header line and `.builderos/ROADMAP.md` for the other initiatives. If the roadmap disagrees with state, say so: state wins, and the roadmap needs correcting.
+2. Read `PRODUCT.md` for the header line and `.builderos/WORK.md` for the work in flight. If the work list disagrees with state or the code, say so and correct it.
 3. For the active initiative (or the one named with `--initiative`), for each phase 0–7, resolve: status, gate result, overrides, artifact presence.
 4. Identify the single blocking item: the failed condition of the current gate, or the next action if the gate has not been run.
 5. Surface every override ever recorded. Overrides do not expire.
@@ -54,4 +54,4 @@ Keep it to one screen. If everything passed and phase 7 is done, report the deci
 - `[--overrides]` — Overrides only.
 - `[--initiative slug]` — Show another initiative without switching to it.
 - `[--doctor]` — Run `scripts/bos.mjs doctor` and relay it: the install, the hooks, the project copy, the memory files, each initiative's state, and the debt per phase.
-- `[--page]` — Run `scripts/bos.mjs page` and give the paths of `.builderos/index.html` and `.builderos/STATUS.md`: the project in four parts (open decisions and what they block, in progress, next, done, with links to every document, design, demo and preview) to open, send or read on the code host.
+- `[--page]` — Run `scripts/bos.mjs page` and give the path of `.builderos/index.html`: a timeline, then the project in four parts (open decisions and what they block, in progress, next, done, with links to every document, design, demo and preview) to open, send or read on the code host.

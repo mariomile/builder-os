@@ -50,6 +50,9 @@ test('the person log keeps what the person wrote and drops what the host injecte
   p.say('<task-notification><task-id>a1</task-id>the person said ship it on Friday</task-notification>');
   p.say('Delegated task node:1 (Rename) [completed]: done');
   p.say('<agent-message from="a6">someone else is editing my worktree</agent-message>');
+  p.say('[T3 Code: the agent in T3 thread "4f9b" sent this message, not the user.]  Act as the review sub-agent');
+  p.say('You are in a side chat beside the main thread. Answer the user\'s questions');
+  p.say('Context handoff (full_thread_summary): Provider context handoff.');
   p.say('the Monday view first');
   const lines = p.read('.builderos/person-log.jsonl').trim().split('\n').map((l) => JSON.parse(l).text);
   assert.deepEqual(lines, ['the Monday view first']);
@@ -85,5 +88,4 @@ test('gate 5.18: every finished slice told the person what it did and what to op
   assert.match(html, /<dt>Done when<\/dt><dd>I open one page on Monday and the week is there<\/dd>/);
   assert.match(html, /<dt>Not<\/dt><dd>a reporting suite<\/dd>/);
   assert.match(html, /<dt>Last<\/dt><dd>1 confirm: patients can confirm from the reminder\. Try: http:\/\/localhost:3000\/confirm<\/dd>/);
-  assert.match(p.read('.builderos/STATUS.md'), /  - Last: 1 confirm: patients can confirm/);
 });
