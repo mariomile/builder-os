@@ -296,7 +296,7 @@ const PERSON_LOG = path.join(BOS, 'person-log.jsonl');
 const normWords = (t) => String(t).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // What a host injects in the person's turn is not the person: a finished background task, a message from another
 // agent, a delegated task's brief. Logged, it would let an agent quote itself as the person.
-const NOT_PERSON = /^\s*(<[a-z][\w-]*[\s>]|Delegated task\b|Act as the [\w -]*sub-?agent\b|Note: the \S+ server restarted)/i;
+const NOT_PERSON = /^\s*(<[a-z][\w-]*[\s>]|Delegated task\b|Act as the [\w -]*sub-?agent\b|Note: the \S+ server restarted|\[[^\]]*not the user\b[^\]]*\]|You are in a side chat\b|Context handoff\b)/i;
 function personLog() {
   if (!fs.existsSync(PERSON_LOG)) return null;
   return fs.readFileSync(PERSON_LOG, 'utf8').split('\n').map((l) => { try { const t = JSON.parse(l).text || ''; return NOT_PERSON.test(t) ? '' : normWords(t); } catch { return ''; } }).filter(Boolean);

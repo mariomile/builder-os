@@ -50,6 +50,9 @@ test('the person log keeps what the person wrote and drops what the host injecte
   p.say('<task-notification><task-id>a1</task-id>the person said ship it on Friday</task-notification>');
   p.say('Delegated task node:1 (Rename) [completed]: done');
   p.say('<agent-message from="a6">someone else is editing my worktree</agent-message>');
+  p.say('[T3 Code: the agent in T3 thread "4f9b" sent this message, not the user.]  Act as the review sub-agent');
+  p.say('You are in a side chat beside the main thread. Answer the user\'s questions');
+  p.say('Context handoff (full_thread_summary): Provider context handoff.');
   p.say('the Monday view first');
   const lines = p.read('.builderos/person-log.jsonl').trim().split('\n').map((l) => JSON.parse(l).text);
   assert.deepEqual(lines, ['the Monday view first']);
