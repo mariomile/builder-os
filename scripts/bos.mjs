@@ -76,7 +76,7 @@ const BOS = path.join(ROOT, '.builderos');
 const INIT_DIR = path.join(BOS, 'initiatives');
 
 // The BuilderOS release this script belongs to, stamped on every gate record. Kept equal to package.json by a test.
-const VERSION = '3.10.1';
+const VERSION = '3.11.0';
 const PHASES = ['Frame', 'Discover', 'Define', 'Ideate', 'Shape', 'Build', 'Ship', 'Learn'];
 const PHASE_SKILLS = ['problem-framing', 'research-methods', 'opportunity-mapping', 'ideation-methods', 'spec-writing', 'delivery-discipline', 'release-ops', 'outcome-review'];
 const ARTIFACTS = ['00-frame.md', '01-discovery.md', '02-definition.md', '03-solution-bet.md', '04-spec.md', '05-build-plan.md', '06-release.md', '07-outcome.md'];
@@ -3128,33 +3128,39 @@ function brief() {
 // last one stopped. Rows in Open are in the order they will be done; Closed holds done and dropped, newest first.
 const WORK = path.join(BOS, 'WORK.md');
 const WORK_STATUS = ['todo', 'doing', 'to try', 'done', 'dropped'];
-const WORK_COLS = ['#', 'What', 'Status', 'Who', 'Waits on', 'Where', 'Try', 'Updated'];
+const WORK_COLS = ['#', 'What', 'Why', 'Status', 'Who', 'Waits on', 'Where', 'Try', 'Updated'];
+// Files from before 3.11 have no Why column: columns are read by their header, so both shapes parse.
+const WORK_COLS_OLD = WORK_COLS.filter((c) => c !== 'Why');
 const WORK_HEAD = `# WORK
 
 The work list: one row per piece of work, in the format of BuilderOS references/memory-templates.md. Open rows are in the order they will be done. Something a person can try goes to \`to try\` with how to try it, and to Closed as \`done\` only with "tried: {person}: what they saw". The session ends by rewriting Last session.
 
 ## Open
-| # | What | Status | Who | Waits on | Where | Try | Updated |
-|---|---|---|---|---|---|---|---|
+| # | What | Why | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|---|
 
 ## Closed
-| # | What | Status | Who | Waits on | Where | Try | Updated |
-|---|---|---|---|---|---|---|---|
+| # | What | Why | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|---|
 `;
 const isAgent = (who) => !nonEmpty(who) || AGENT_NAME.test(String(who).trim());
 function loadWork() {
   const md = read(WORK);
   if (md === null) return null;
+  const cols = (sec) => {
+    const head = ((section(md, sec) || '').split('\n').find((l) => /^\s*\|/.test(l)) || '').trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    return head.includes('What') ? head : WORK_COLS_OLD;
+  };
   const rows = (sec, closed) => tableRows(section(md, sec)).filter((r) => /^\d+$/.test(r[0] || '')).map((r) => {
-    const it = Object.fromEntries(WORK_COLS.map((c, k) => [c, (r[k] || '').trim()]));
-    return { n: Number(it['#']), what: it.What, status: (it.Status || (closed ? 'done' : 'todo')).toLowerCase(), who: it.Who, waits: it['Waits on'], where: it.Where, try: it.Try, updated: it.Updated, closed };
+    const it = Object.fromEntries(cols(sec).map((c, k) => [c, (r[k] || '').trim()]));
+    return { n: Number(it['#']), what: it.What, why: it.Why, status: (it.Status || (closed ? 'done' : 'todo')).toLowerCase(), who: it.Who, waits: it['Waits on'], where: it.Where, try: it.Try, updated: it.Updated, closed };
   });
   const last = section(md, 'Last session');
   const lastSession = last && nonEmpty(field(last, 'Did')) ? { date: (field(last, 'Date') || '').split('·')[0].trim(), by: field(last, 'By'), did: field(last, 'Did'), stopped: field(last, 'Stopped at'), next: field(last, 'Next'), branch: field(last, 'Branch') } : null;
   const open = rows('Open', false);
   const closed = rows('Closed', true);
   const problems = [...open, ...closed].filter((x) => !WORK_STATUS.includes(x.status)).map((x) => `#${x.n} has status "${x.status}" (${WORK_STATUS.join(', ')})`);
-  return { md, open, closed, last: lastSession, problems };
+  return { md, open, closed, last: lastSession, problems, hasWhy: cols('Open').includes('Why') };
 }
 // What waits on a person: rows a person holds, rows waiting on one, and everything built that nobody tried.
 function workWaits(w) {
@@ -3198,8 +3204,25 @@ function workBehind() {
   const n = Number(git('rev-list', '--count', `${since}..HEAD`, '--', '.', ':(exclude).builderos')) || 0;
   return n;
 }
+// Pull requests merged since the last cleanup row closed (or since WORK.md began): agent code drifts PR by PR.
+const CLEANUP = /^\s*(clean ?-?up|pulizia)\b/i;
+const CLEANUP_EVERY = 20;
+function sinceCleanup(w) {
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') return 0;
+  const last = w.closed.filter((x) => CLEANUP.test(x.what || '') && validDate(x.updated)).map((x) => x.updated).sort().at(-1);
+  const since = last || git('log', '--reverse', '--format=%cI', '--', path.relative(ROOT, WORK) || WORK)?.split('\n')[0];
+  if (!since) return 0;
+  return (git('log', `--since=${since}`, '--format=%s') || '').split('\n').filter((x) => /\(#\d+\)\s*$|^Merge pull request #\d+/.test(x)).length;
+}
 function workAttention(w) {
   const out = [...w.problems.map((p) => `WORK.md: ${p}`)];
+  if (!w.hasWhy) out.push('WORK.md has no Why column: add it after What, and give each open row the PRODUCT.md goal it moves, so Next can be ordered by it');
+  else {
+    const noWhy = w.open.filter((x) => x.status === 'todo' && !nonEmpty(x.why));
+    if (noWhy.length) out.push(`${noWhy.map((x) => `#${x.n}`).join(', ')} with no Why: name the PRODUCT.md goal each one moves, or drop it`);
+  }
+  const merged = sinceCleanup(w);
+  if (merged >= CLEANUP_EVERY && !w.open.some((x) => CLEANUP.test(x.what || ''))) out.push(`${merged} pull requests merged since the last cleanup: add a "Cleanup" row (dead code, duplicates, documents no longer true, TECH.md realigned)`);
   const behind = workBehind();
   if (behind) out.push(`${behind} commit${behind === 1 ? '' : 's'} to the code since WORK.md last changed: bring it up to date (what is done, doing, to try, next) and rewrite Last session`);
   const now = Date.now();
@@ -4193,6 +4216,27 @@ function vendoredStale() {
 
 const STATE_PATH = /(^|[\\/])\.builderos[\\/](initiatives[\\/][^\\/]+[\\/])?state\.json$/;
 
+// Time-box: an agent working an hour without a commit is usually going in circles. Progress is a new commit or a
+// moved WORK.md; past the limit the next edit (or stop) is refused once, with what to tell the person. A row the
+// person marked "long run" switches it off. One clock per session, kept in local.json.
+const TIME_BOX_MIN = 60;
+function timeBox(session) {
+  if (!session || !fs.existsSync(WORK) || git('rev-parse', '--is-inside-work-tree') !== 'true') return null;
+  const w = loadWork();
+  if (w && w.open.some((x) => x.status === 'doing' && /long run/i.test(`${x.what} ${x.waits} ${x.where}`))) return null;
+  const mark = `${git('rev-parse', 'HEAD')}|${fs.statSync(WORK).mtimeMs}`;
+  const localPath = path.join(BOS, 'local.json');
+  const local = readJSON(localPath) || {};
+  const now = Date.now();
+  const tb = local.timebox && local.timebox.session === session ? local.timebox : null;
+  const save = (t) => { try { writeJSON(localPath, { ...local, timebox: t }); } catch { /* the clock restarts next time */ } };
+  if (!tb || tb.mark !== mark) { save({ session, mark, since: now }); return null; }
+  const mins = Math.floor((now - tb.since) / 60000);
+  if (mins < TIME_BOX_MIN || (tb.flagged && now - tb.flagged < TIME_BOX_MIN * 60000)) return null;
+  save({ ...tb, flagged: now });
+  return `BuilderOS time-box: ${mins} minutes on this without a commit or a move in WORK.md. Stop and tell the person in plain words what works now, what you tried, where you are stuck, and two ways forward with a recommendation; commit what is solid. Go on alone only if they asked for a long run (their row in WORK.md says "long run").`;
+}
+
 // PreToolUse hook: state is written by this script every time, enforced by the host rather than
 // remembered by the model. Any doubt or error lets the edit through: the skill stays the floor.
 function guard() {
@@ -4206,7 +4250,10 @@ function guard() {
     decide('deny', 'BuilderOS state is written by its script, never by hand: use bos.mjs new, cover, upgrade, record, defer-review or watch from the project root (the BuilderOS script line at session start, or node .builderos/bin/bos.mjs). The script writes the history events and gate results the schema requires.');
     return;
   }
-  if (PERSON_LOG_PATH.test(abs)) decide('deny', 'The person log holds what the person wrote, appended by the BuilderOS hook at each message and by nothing else. Quote their words from it; ask them when the words are not there.');
+  if (PERSON_LOG_PATH.test(abs)) { decide('deny', 'The person log holds what the person wrote, appended by the BuilderOS hook at each message and by nothing else. Quote their words from it; ask them when the words are not there.'); return; }
+  let late = null;
+  try { late = timeBox(typeof input.session_id === 'string' ? input.session_id : ''); } catch { /* never block on a doubt */ }
+  if (late) decide('deny', late);
 }
 const PERSON_LOG_PATH = /(^|[\\/])\.builderos[\\/]person-log\.jsonl$/;
 
@@ -4217,6 +4264,8 @@ function context() {
   try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { /* no payload: nothing to log */ }
   if (!fs.existsSync(INIT_DIR)) return;
   if (typeof input.prompt === 'string' && input.prompt.trim() && !NOT_PERSON.test(input.prompt)) {
+    // A message from the person restarts the time-box: the hour counts work alone, not time away.
+    try { const lp = path.join(BOS, 'local.json'); const l = readJSON(lp); if (l && l.timebox) writeJSON(lp, { ...l, timebox: { ...l.timebox, since: Date.now(), flagged: 0 } }); } catch { /* the clock runs on */ }
     try { fs.appendFileSync(PERSON_LOG, JSON.stringify({ at: new Date().toISOString(), text: input.prompt.slice(0, 4000) }) + '\n'); } catch { /* logging never blocks the message */ }
   }
   let active;
@@ -4268,6 +4317,9 @@ function stop() {
   if (input.stop_hook_active || !fs.existsSync(WORK)) return;
   // The plugin's hook steps aside when the project registered its own (it works with the plugin off).
   if (path.resolve(SELF) !== path.resolve(VENDORED) && STOP_CMD.test(read(path.join(ROOT, '.claude', 'settings.json')) || '')) return;
+  let late = null;
+  try { late = timeBox(typeof input.session_id === 'string' ? input.session_id : ''); } catch { /* never block on a doubt */ }
+  if (late) { console.log(JSON.stringify({ decision: 'block', reason: late })); return; }
   if (git('rev-parse', '--is-inside-work-tree') !== 'true') return;
   const changed = (git('status', '--porcelain') || '').split('\n').filter((x) => x.trim()).map((x) => x.trim().replace(/^\S+\s+/, '').replace(/^.* -> /, ''));
   if (changed.some((f) => /(^|\/)\.builderos\/WORK\.md$/.test(f))) return;

@@ -51,17 +51,19 @@ The work list, one per checkout, written by the model (and by a person when they
 **Next:** finish the cron job, then mark #4 built
 
 ## Open
-| # | What | Status | Who | Waits on | Where | Try | Updated |
-|---|---|---|---|---|---|---|---|
-| 4 | Scheduled exports | doing | | | initiatives/scheduled-exports, PR #12 | | 2026-11-30 |
-| 6 | Give the reporting key | todo | Dana | | | | 2026-11-29 |
-| 3 | Slack delivery | to try | | the Slack app | PR #14 | post to #test and check the message | 2026-11-28 |
+| # | What | Why | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|---|
+| 4 | Scheduled exports | managers get the week without asking | doing | | | initiatives/scheduled-exports, feat/scheduled-exports | | 2026-11-30 |
+| 6 | Give the reporting key | managers get the week without asking | todo | Dana | | | | 2026-11-29 |
+| 3 | Slack delivery | managers read it where they already are | to try | | the Slack app | PR #14 | post to #test and check the message | 2026-11-28 |
 
 ## Closed
-| # | What | Status | Who | Waits on | Where | Try | Updated |
-|---|---|---|---|---|---|---|---|
-| 1 | Export to CSV | done | | | PR #9 | tried: Dana: the file opens in Excel 2026-11-27 | 2026-11-27 |
+| # | What | Why | Status | Who | Waits on | Where | Try | Updated |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Export to CSV | managers get the week without asking | done | | | PR #9 | tried: Dana: the file opens in Excel 2026-11-27 | 2026-11-27 |
 ```
+
+**Why** names the `PRODUCT.md` goal the row moves, in a few words; Open is ordered by it, and a row that moves none is dropped. A row named `Cleanup: …` (dead code, duplicates, documents no longer true, `TECH.md` realigned) is due every 20 or so merged pull requests, and the briefing asks for one. A row the person marks `long run` lets its session work past the one-hour time-box. Files from before 3.11 have no Why column and still parse; the briefing asks to add it.
 
 **Status** is `todo`, `doing`, `to try` (built, waiting for a person to try it), `done` or `dropped`. **Who** is empty for the agent and names the person for what only they can do (a key, an account, a decision); those rows, and every `to try`, are what waits on them. **Where** points at the initiative, the PR or the branch, never restates them; a `doing` row names the branch of the session working on it, so a second session picks another row. A row that a person can see moves to Closed as `done` only with Try rewritten to `tried: {person}: what they saw {date}`; work with nothing to see closes with `nothing to try: {why}`; a dropped row keeps `dropped: {why}`. **Last session** is rewritten before every session ends. One row per piece of work a session can finish or a person can do; an initiative's slices stay in its `PLAN.md`, and its row here points at it.
 
