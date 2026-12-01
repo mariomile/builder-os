@@ -156,7 +156,9 @@ The files above only help if a new session reads them. Every session, on any hos
    - the product review is due: none in `.builderos/reviews/` yet, or the latest is older than 7 days before PMF (`idea`, `pre-PMF`) or 31 days after it;
    - a passed gate never checked a condition now in force, and its artifact does not meet it yet: debt from a later release, listed per initiative (`gate-checks`, Debt After a Release);
    - a claim on an open initiative is older than 14 days;
-   - a `WORK.md` row has been `doing` for more than 7 days, has a status outside the five or sits in the wrong table, or is `done` without "tried: {person}" or "nothing to try".
+   - a `WORK.md` row has been `doing` for more than 7 days, has a status outside the five or sits in the wrong table, or is `done` without "tried: {person}" or "nothing to try";
+   - an open `todo` row has no Why, or `WORK.md` has no Why column;
+   - 20 or more pull requests merged since the last `Cleanup` row closed, and none is queued.
 
 When the active initiative has a round asked and not answered, the Next line says so: draft ahead on the recommended options, marked provisional (`pressure-testing`, Working Ahead). A claim shows on the initiative's line.
 

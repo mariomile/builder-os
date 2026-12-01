@@ -91,7 +91,7 @@ test('init writes an empty work list in the format the briefing reads', (t) => {
   fs.mkdirSync(path.join(root, '.builderos'));
   assert.match(ok(run('work')), /No WORK\.md yet/);
   ok(run('init'));
-  assert.match(fs.readFileSync(path.join(root, '.builderos/WORK.md'), 'utf8'), /^# WORK[\s\S]*## Open\n\| # \| What \| Status/);
+  assert.match(fs.readFileSync(path.join(root, '.builderos/WORK.md'), 'utf8'), /^# WORK[\s\S]*## Open\n\| # \| What \| Why \| Status/);
   assert.match(ok(run('work')), /Doing: nothing in progress/);
 });
 
@@ -163,4 +163,53 @@ test('init writes no ROADMAP.md: the direction lives in PRODUCT.md, the work in 
   assert.ok(html.indexOf('class="timeline"') < html.indexOf('id="goals"'));
   assert.match(html, /<li class="done"><span class="when">2026-11-27<\/span><span class="what">#1 CSV export<\/span>/);
   assert.match(html, /<li class="next"><span class="when">next<\/span><span class="what">#2 Billing<\/span>/);
+});
+
+const HEAD_WHY = '| # | What | Why | Status | Who | Waits on | Where | Try | Updated |\n|---|---|---|---|---|---|---|---|---|';
+const WORK_WHY = (open, closed = '') => `# WORK\n\nThe work list.\n\n## Open\n${HEAD_WHY}\n${open}\n\n## Closed\n${HEAD_WHY}\n${closed}\n`;
+
+test('every open row says why: the PRODUCT.md goal it moves; a list without the column is asked to add it', (t) => {
+  const p = project(t);
+  p.write('.builderos/WORK.md', WORK(`| 7 | Team digests | todo | | | | | ${today} |`));
+  assert.match(ok(p.run('brief')), /WORK\.md has no Why column/);
+  assert.match(ok(p.run('brief')), /#7 Team digests/, 'the old shape still parses by its header');
+  p.write('.builderos/WORK.md', WORK_WHY([`| 7 | Team digests | | todo | | | | | ${today} |`, `| 8 | Slack delivery | managers read the week without opening the app | todo | | | | | ${today} |`].join('\n')));
+  const brief = ok(p.run('brief'));
+  assert.match(brief, /#7 with no Why/);
+  assert.doesNotMatch(brief, /#8 with no Why|no Why column/);
+});
+
+test('twenty pull requests after the last cleanup, the briefing asks for a cleanup row', (t) => {
+  const p = project(t);
+  p.write('.builderos/WORK.md', WORK_WHY('', `| 1 | Cleanup: dead code | keep the code easy to change | done | | | PR #2 | nothing to try: refactor | 2020-01-01 |`));
+  for (const a of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't'], ['add', '-A'], ['commit', '-qm', 'start']]) git(p.root, ...a);
+  for (let i = 0; i < 20; i++) { fs.writeFileSync(path.join(p.root, `f${i}.js`), 'x'); git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', `Feature ${i} (#${i + 10})`); }
+  assert.match(ok(p.run('brief')), /20 pull requests merged since the last cleanup: add a "Cleanup" row/);
+  p.write('.builderos/WORK.md', WORK_WHY(`| 2 | Cleanup: duplicates | keep the code easy to change | todo | | | | | ${today} |`));
+  assert.doesNotMatch(ok(p.run('brief')), /since the last cleanup/, 'a cleanup row already queued');
+});
+
+test('an hour without a commit stops the agent once, to report where it is stuck, unless the person asked for a long run', (t) => {
+  const p = project(t);
+  p.write('.builderos/WORK.md', WORK_WHY(`| 1 | Export | ship exports | doing | | | | | ${today} |`));
+  for (const a of [['init', '-q'], ['config', 'user.email', 't@t'], ['config', 'user.name', 't'], ['add', '-A'], ['commit', '-qm', 'start']]) git(p.root, ...a);
+  const edit = () => spawnSync(process.execPath, [script, 'guard', '--root', p.root], { cwd: p.root, input: JSON.stringify({ session_id: 's1', cwd: p.root, tool_input: { file_path: 'src.js' } }), encoding: 'utf8' }).stdout.trim();
+  assert.equal(edit(), '', 'the clock starts');
+  const local = JSON.parse(p.read('.builderos/local.json'));
+  local.timebox.since -= 61 * 60000;
+  p.write('.builderos/local.json', JSON.stringify(local));
+  const out = JSON.parse(edit()).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /6\d minutes on this without a commit[\s\S]*two ways forward/);
+  assert.equal(edit(), '', 'refused once, then the report is the agent\'s to write');
+  const away = JSON.parse(p.read('.builderos/local.json')); away.timebox.since -= 61 * 60000; away.timebox.flagged = 0; p.write('.builderos/local.json', JSON.stringify(away));
+  spawnSync(process.execPath, [script, 'context', '--root', p.root], { input: '{"prompt":"ok, go on","session_id":"s1"}', encoding: 'utf8' });
+  assert.equal(edit(), '', 'a message from the person restarts the clock');
+  const again = JSON.parse(p.read('.builderos/local.json'));
+  again.timebox.since -= 61 * 60000; again.timebox.flagged -= 61 * 60000;
+  p.write('.builderos/local.json', JSON.stringify(again));
+  p.write('.builderos/WORK.md', WORK_WHY(`| 1 | Export, long run | ship exports | doing | | | | | ${today} |`));
+  git(p.root, 'add', '-A'); git(p.root, 'commit', '-qm', 'long');
+  const l2 = JSON.parse(p.read('.builderos/local.json')); l2.timebox.since -= 120 * 60000; p.write('.builderos/local.json', JSON.stringify(l2));
+  assert.equal(edit(), '', 'a long run the person asked for is left alone');
 });

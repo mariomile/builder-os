@@ -2,6 +2,17 @@
 
 All notable changes to BuilderOS. Dates are the date the work landed on a branch, not a publication date.
 
+## [3.11.0] - 2026-12-01
+
+### Added: fast, clean and worth building
+
+Decided by Mario in the project thread: stay fast, write top-quality code, build products of value.
+
+- **The time-box.** An agent working an hour without a commit is usually going in circles. The next edit, or its stop, is refused once, asking it to tell the person what works, what it tried, where it is stuck and two ways forward. A row the person marks `long run` switches it off. One clock per session, in `local.json`; a message from the person restarts it.
+- **A finding seen twice becomes a check.** The second time a review finds the same thing, a lint rule, a test or a hook lands in the same pull request and is named in `TECH.md`.
+- **Cleanup rows.** Twenty pull requests after the last `Cleanup` row closed, the briefing asks for one: dead code, duplicates, documents no longer true, `TECH.md` realigned.
+- **Every row says why.** `WORK.md` gains a Why column, the `PRODUCT.md` goal the row moves; Open is ordered by it and the briefing names todo rows without one. Older files still parse, by their header, and are asked to add the column. The product review reads every row shipped since the last one in three lines: what it promised, the number, keep, improve or remove.
+
 ## [3.10.1] - 2026-12-01
 
 ### Fixed: the light build keeps its net against regressions
