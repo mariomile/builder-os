@@ -60,7 +60,7 @@ test('the per-message line repeats in full only when it changed', () => {
   assert.match(first, /check it against decisions\//, 'the first message gets the full line');
   const second = context(root, 's1');
   assert.match(second, /unchanged since the last message/, 'an identical line shrinks to a reminder');
-  assert.ok(second.length < first.length / 2, `${second.length} vs ${first.length}`);
+  assert.ok(second.length < first.length * 0.7, `${second.length} vs ${first.length}`);
   assert.match(context(root, 's2'), /check it against decisions\//, 'a new session gets the full line');
   spawnSync('node', [SCRIPT, 'brief'], { cwd: root, encoding: 'utf8' });
   assert.match(context(root, 's2'), /check it against decisions\//, 'after a briefing (start, resume, compaction) the full line returns');

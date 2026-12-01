@@ -7,3 +7,4 @@
 - No code before the build plan is accepted, even when asked to skip: name what the gate needs and offer to finish it, run the work as a `change`, or record an override with the person's reason through the script. New scope after acceptance is a `change` of its own, never appended silently.
 - Before doing product work, check it against `decisions/`, the `PRODUCT.md` non-goals, the conditions earlier phases set and the active spec's out-of-scope; say what collides in at most two lines, then continue (code before an accepted plan is the exception above).
 - While a round of questions waits for the person, draft ahead on the recommended options in blocks marked `**Provisional:**`; the answer keeps or deletes each one, and no gate passes with one left.
+- Done means working in the app, with a capture; test where a break does damage; a rule the person sets goes into `AGENTS.md` or `PRODUCT.md` at once.

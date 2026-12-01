@@ -42,6 +42,7 @@ The output contract for phase 5. Copy the headings, bold field labels and tables
 ## Acceptance criteria to tests
 | # | Criterion | Test | Result |
 | 1 | {from SPEC.md} | {literal or backticked test file path, optionally followed by the test name} | pass |
+| 2 | {a criterion a break would not damage} | by hand: {screenshot or video file, or its https link} | pass |
 
 ```
 
@@ -118,6 +119,7 @@ The output contract for phase 5. Copy the headings, bold field labels and tables
 **Did:** {what now works, in the person's words: no gate numbers, no module names}
 **How:** {one line a non-engineer follows; each choice made alone as "Decided: X, because Y"}
 **Try:** {the preview URL, a screenshot file, or the `Run` command and where to click}
+**Seen:** {a screenshot or 30-second video of it working in the running app, or the pull request carrying it; "nothing to see: {why}" for a migration or a refactor}
 **Next:** {the slice that follows, and what the person will be able to open after it}
 **Need from you:** {a decision, an account, a look; "nothing" when nothing}
 

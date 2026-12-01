@@ -76,7 +76,7 @@ const BOS = path.join(ROOT, '.builderos');
 const INIT_DIR = path.join(BOS, 'initiatives');
 
 // The BuilderOS release this script belongs to, stamped on every gate record. Kept equal to package.json by a test.
-const VERSION = '3.9.0';
+const VERSION = '3.10.0';
 const PHASES = ['Frame', 'Discover', 'Define', 'Ideate', 'Shape', 'Build', 'Ship', 'Learn'];
 const PHASE_SKILLS = ['problem-framing', 'research-methods', 'opportunity-mapping', 'ideation-methods', 'spec-writing', 'delivery-discipline', 'release-ops', 'outcome-review'];
 const ARTIFACTS = ['00-frame.md', '01-discovery.md', '02-definition.md', '03-solution-bet.md', '04-spec.md', '05-build-plan.md', '06-release.md', '07-outcome.md'];
@@ -1712,7 +1712,7 @@ function productionInfo(ctx) {
 function reports(dir) {
   const sec = section(read(path.join(dir, ARTIFACTS[5])) || '', 'Reports');
   if (sec === null) return null;
-  return sec.split(/^###\s+/m).slice(1).map((b) => ({ slice: b.split('\n')[0].trim(), did: field(b, 'Did'), how: field(b, 'How'), tryIt: field(b, 'Try'), next: field(b, 'Next'), need: field(b, 'Need from you') }));
+  return sec.split(/^###\s+/m).slice(1).map((b) => ({ slice: b.split('\n')[0].trim(), did: field(b, 'Did'), how: field(b, 'How'), tryIt: field(b, 'Try'), seen: field(b, 'Seen'), next: field(b, 'Next'), need: field(b, 'Need from you') }));
 }
 function lastReport(dir) {
   const r = (reports(dir) || []).at(-1);
@@ -1736,8 +1736,21 @@ function reportInfo(plan, ctx) {
     if (!nonEmpty(r.did)) problems.push(`${r.slice}: no "**Did:**" in plain words`);
     if (!nonEmpty(r.tryIt)) problems.push(`${r.slice}: no "**Try:**": the link, screenshot or command that shows it`);
     else if (!(/https?:\/\//.test(r.tryIt) || /`[^`]+`/.test(r.tryIt) || /\.(png|jpe?g|webp|gif|mp4|webm|html?)\b/i.test(r.tryIt))) problems.push(`${r.slice}: "**Try:**" names nothing to open (a URL, a file, or a command in backticks)`);
+    const seen = seenProblem(r.seen, ctx);
+    if (seen) problems.push(`${r.slice}: ${seen}`);
   }
-  return { problems, detail: `${rs.length} slice report${rs.length === 1 ? '' : 's'}, each with something to open` };
+  return { problems, detail: `${rs.length} slice report${rs.length === 1 ? '' : 's'}, each with something to open and a capture of it working` };
+}
+// A slice is done when it works in the running app: a screenshot or a short video of the real flow, or a link to
+// the pull request that carries one. Work with nothing to see says why.
+const MEDIA = /\.(png|jpe?g|webp|gif|mp4|webm|mov)$/i;
+function seenProblem(seen, ctx) {
+  if (!nonEmpty(seen)) return 'no "**Seen:**": a screenshot or a short video of it working in the running app, the pull request that carries one, or "nothing to see: {why}"';
+  if (/^nothing to see:\s*\S{3,}/i.test(seen.trim()) || /https?:\/\//.test(seen)) return null;
+  const files = [...seen.matchAll(/`([^`]+)`/g)].map((m) => m[1]).concat(seen.split(/[\s,]+/)).filter((f) => MEDIA.test(f));
+  if (!files.length) return '"**Seen:**" names no screenshot, video or link';
+  const missing = files.filter((f) => ![ctx.dir, ROOT].some((d) => fs.existsSync(path.resolve(d, f))));
+  return missing.length === files.length ? `"**Seen:**" names ${missing[0]}, which is not there` : null;
 }
 
 // Gate 3.16: the person saw the bet as screens before anyone wrote a spec for it. A clickable throwaway with fake data
@@ -2133,6 +2146,11 @@ const TOUCH_KINDS = [
   ['contracts', /^(contracts?|apis?|webhooks?|integrations?)\b/, ['4.18']],
   ['stack', /^(stack|dependenc(y|ies)|librar(y|ies)|frameworks?)\b/, ['4.8', '4.23']],
 ];
+const BY_HAND = /^\s*by hand:\s*/i;
+// The build track runs the build the way a small team ships: seen working per slice (5.18) and tried by the
+// people at the release stop. The checks below stay on the startup path, and 5.13 where the spec says data,
+// permissions or money are touched (or says nothing).
+const BUILD_LIGHT = ['5.9', '5.10', '5.12', '5.14', '5.15'];
 const CHANGE_SLIM = { 4: ['4.3', '4.5', '4.7', '4.8', '4.9', '4.10', '4.12', '4.15', '4.18', '4.19', '4.20', '4.21', '4.23'], 5: ['5.8', '5.9', '5.10', '5.11', '5.12', '5.13', '5.14', '5.15', '5.16', '5.17'] };
 const UI_FILE = /\.(tsx|jsx|vue|svelte|css|scss|html?)\b/i;
 const DATA_FILE = /migrat|schema|\.sql\b|prisma/i;
@@ -2145,6 +2163,14 @@ function touches(spec) {
 }
 function gate(n, ctx) {
   const R = gateConditions(n, ctx);
+  if (ctx.track === 'build' && n === 5) {
+    const kinds = touches(ctx.spec);
+    const risky = !kinds || kinds.some((k) => ['personal data', 'permissions', 'money'].includes(k));
+    for (const r of R) {
+      if (BUILD_LIGHT.includes(r.id) || (r.id === '5.13' && !risky)) Object.assign(r, { status: 'skip', detail: `build track: ${r.id === '5.13' ? 'the spec touches no personal data, permissions or money' : 'each slice is seen working (5.18 → Seen) and tried at the release stop'}; this check runs on the startup path` });
+    }
+    return R;
+  }
   if (ctx.track !== 'change' || !CHANGE_SLIM[n]) return R;
   const spec = ctx.spec || (n === 4 ? ctx.artifact : '');
   const kinds = touches(spec);
@@ -2449,9 +2475,11 @@ function gateConditions(n, ctx) {
       !(validTimestamp(acceptedAt) && Date.parse(acceptedAt) <= Date.now() && accepted.replace(acceptedAt, '').replace(/[·\s]/g, '').length > 1) && 'Accepted needs who and an actual ISO timestamp',
       acceptedAt && !personWords(accepted, 'Accepted').ok && personWords(accepted, 'Accepted').problem,
       !/\|\s*files?\b/i.test(sliceHeader) && 'the Slices table has no Files column',
-      !risks.length && 'no Risks rows',
-      !nonEmpty(field(plan, 'In plain words')) && 'no "**In plain words:**" summary for the owner',
-      ...seamGaps(a),
+      ...(ctx.track === 'build' ? [] : [
+        !risks.length && 'no Risks rows',
+        !nonEmpty(field(plan, 'In plain words')) && 'no "**In plain words:**" summary for the owner',
+        ...seamGaps(a),
+      ]),
     ].filter(Boolean);
     pass('5.6', planGaps.length === 0, planGaps.length ? planGaps.join('; ') : `plan accepted ${acceptedAt}, slices name their files, ${risks.length} risks`);
     judge('5.7', 'was the plan accepted before implementation started, and does the final diff match it (or was the plan updated with the deviation)?');
@@ -2492,11 +2520,14 @@ function gateConditions(n, ctx) {
     const map = tableRows(section(a, 'Acceptance criteria to tests'));
     const NO_TEST = /^\W*(no test|none|n\/?a|not tested|untested|[-—–]+)\b|^\W*\*\*no test/i;
     const validMappings = map.filter((r) => nonEmpty(r[2]) && !NO_TEST.test(r[2]) && mappedTestFile(r[2]));
-    const mapped = new Set(validMappings.map((r) => r[0]));
+    // Tests where a break does damage; the rest is tried by hand in the running app, with its capture.
+    const byHand = map.filter((r) => BY_HAND.test(r[2] || '') && !seenProblem((r[2] || '').replace(BY_HAND, ''), ctx));
+    const mapped = new Set([...validMappings, ...byHand].map((r) => r[0]));
     const unmapped = specAC.filter((x) => !mapped.has(x));
-    pass('5.1', specAC.length > 0 && unmapped.length === 0, specAC.length === 0 ? 'no numbered criteria in 04-spec.md' : unmapped.length ? `missing or nonexistent mapped tests: ${unmapped.join(', ')}` : `${specAC.length} criteria mapped to existing test files`);
+    pass('5.1', specAC.length > 0 && unmapped.length === 0, specAC.length === 0 ? 'no numbered criteria in 04-spec.md' : unmapped.length ? `missing or nonexistent mapped tests, or "by hand:" without a capture: ${unmapped.join(', ')}` : `${specAC.length} criteria: ${validMappings.length} mapped to existing test files${byHand.length ? `, ${byHand.length} tried by hand with a capture` : ''}`);
+    if (byHand.length) judge('5.20', `criteria tried by hand instead of tested (${byHand.map((r) => r[0]).join(', ')}): does each one stay clear of what a break would damage (one customer's data reaching another, money, an action leaving the product or its approval, a migration, outside text reaching a model)? Any that touches one needs a test`);
     const outSec = section(a, 'Test output');
-    const failing = map.filter((r) => !/^pass\b/i.test(r[3] || ''));
+    const failing = map.filter((r) => !/^pass\b/i.test(r[3] || '') && !BY_HAND.test(r[2] || ''));
     const run = runEvidence(outSec, ctx);
     const vsBase = !failing.length && run.red ? redAgainstBaseline(a, ctx, run) : null;
     if (failing.length) pass('5.2', false, `not passing: ${failing.map((r) => r[0]).join(', ')}`);
@@ -4204,7 +4235,7 @@ function context() {
   if (claimNote(s)) bits.push(`${claimNote(s)}: work on it only as that person or with their release`);
   const accepted = p === 5 && /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(field(section(read(path.join(dir, '05-build-plan.md')) || '', 'Plan') || '', 'Accepted') || '');
   if (accepted) bits.push('build plan accepted');
-  else if (p <= 5) bits.push('no product code for this initiative until its build plan is accepted, even if asked to skip: offer to finish the gate, a change, or an override recorded with the person\'s reason');
+  else if (p === 5) bits.push('no product code for this initiative until its build plan is accepted, even if asked to skip: offer to finish the gate, a change, or an override recorded with the person\'s reason');
   const ov = overrides(s);
   if (ov.length) bits.push(`overrides in force: phase ${ov.join('; phase ')}`);
   const ap = appetite(active);
@@ -4223,6 +4254,45 @@ function context() {
   if (!same && session) { try { writeJSON(localPath, { ...local, context: { session, digest } }); } catch { /* the full line prints again next time */ } }
   const text = (same ? `BuilderOS · ${s.title || active.slug}: phase ${p} ${PHASES[p]}, unchanged since the last message; check product work against the standing conditions above.` : full) + (keepWork ? ` ${keepWork}.` : '');
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } }));
+}
+
+// Stop hook: the end of a turn is where the work list falls behind. Code changed and WORK.md did not:
+// block once for that state of the code, with the reason, so the session updates the list before it stops.
+// Silent on any doubt, outside a project with WORK.md, and on the second pass of the same stop.
+const STOP_CMD = /bos\.mjs\\?"?\s+stop\b/;
+function stop() {
+  let input = {};
+  try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { return; }
+  if (input.stop_hook_active || !fs.existsSync(WORK)) return;
+  // The plugin's hook steps aside when the project registered its own (it works with the plugin off).
+  if (path.resolve(SELF) !== path.resolve(VENDORED) && STOP_CMD.test(read(path.join(ROOT, '.claude', 'settings.json')) || '')) return;
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') return;
+  const changed = (git('status', '--porcelain') || '').split('\n').filter((x) => x.trim()).map((x) => x.trim().replace(/^\S+\s+/, '').replace(/^.* -> /, ''));
+  if (changed.some((f) => /(^|\/)\.builderos\/WORK\.md$/.test(f))) return;
+  const code = changed.filter((f) => !/^\.builderos\//.test(f));
+  const behind = workBehind();
+  if (!code.length && !behind) return;
+  const digest = createHash('sha1').update(`${git('rev-parse', 'HEAD')}|${code.sort().join(',')}`).digest('hex').slice(0, 12);
+  const localPath = path.join(BOS, 'local.json');
+  const local = readJSON(localPath) || {};
+  if (local.stop === digest) return;
+  try { writeJSON(localPath, { ...local, stop: digest }); } catch { return; }
+  const what = [code.length ? `${code.length} changed file${code.length === 1 ? '' : 's'} not committed` : '', behind ? `${behind} commit${behind === 1 ? '' : 's'} since WORK.md last changed` : ''].filter(Boolean).join(' and ');
+  console.log(JSON.stringify({ decision: 'block', reason: `BuilderOS: the code moved (${what}) and .builderos/WORK.md did not. Before stopping, move the rows this work touched (doing, to try with how to try it, done only when a person tried it) and rewrite Last session (Did, Stopped at, Next). If nothing in the list changed, say so in one line and stop.` }));
+}
+
+// `vendor --hooks`: register the end-of-turn check in the project, so it runs with the plugin off and in every
+// session on this checkout (Claude Code reads .claude/settings.json; other hosts follow the AGENTS.md block).
+function vendorHooks() {
+  const file = path.join(ROOT, '.claude', 'settings.json');
+  const cfg = readJSON(file) || {};
+  const cmd = `node "$CLAUDE_PROJECT_DIR/${rel(VENDORED)}" stop`;
+  const list = ((cfg.hooks = cfg.hooks || {}).Stop = cfg.hooks.Stop || []);
+  if (STOP_CMD.test(JSON.stringify(list))) { console.log(`${rel(file)} already runs the end-of-turn check.`); return; }
+  list.push({ hooks: [{ type: 'command', command: cmd }] });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeJSON(file, cfg);
+  console.log(`Registered the end-of-turn check in ${rel(file)}: \`${cmd}\`. Commit it with the project.`);
 }
 
 // ---------- main ----------
@@ -4245,9 +4315,10 @@ else if (cmd === 'defer-review') deferReview();
 else if (cmd === 'migrate') flag('--layout') ? migrateLayout() : migrate();
 else if (cmd === 'pace') pace();
 else if (cmd === 'watch') watch();
-else if (cmd === 'vendor') vendor();
+else if (cmd === 'vendor') { vendor(); if (flag('--hooks')) vendorHooks(); }
 else if (cmd === 'guard') guard();
 else if (cmd === 'context') context();
+else if (cmd === 'stop') stop();
 else if (cmd === 'evidence') evidenceAdd();
 else if (cmd === 'review') review();
 else if (cmd === 'map') map();
@@ -4258,6 +4329,6 @@ else if (cmd === 'round') round();
 else if (cmd === 'flows') flows();
 else if (cmd === 'work') work();
 else {
-  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor | guard (PreToolUse hook, reads stdin) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | work | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
+  console.log('usage: node bos.mjs brief | gate <0-7|C|M|N> [--json] | new <slug> --title t --track k | cover --c4 reason | cover --m4 reason | cover --n5 reason | upgrade --to build|feature|product --reason text | record <0-7> --judged ids | run-check --label slug -- executable args... | defer-review --review-due date --reason text | roadmap | page | migrate | pace | vendor [--hooks] | guard (PreToolUse hook, reads stdin) | stop (Stop hook) | context (UserPromptSubmit hook) | evidence add --class c --id id --where w [--shared] [--from file] | review [--file f] [--json] | map [slug] | work | doctor | claim --by who [--release | --take --reason text] | round --asked N | round --answered "1B, 2A" --by who | watch --note text (--recheck date | --clear --breach slug)   [--initiative slug] [--root dir]');
   process.exit(cmd ? 2 : 0);
 }

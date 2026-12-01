@@ -2,6 +2,25 @@
 
 All notable changes to BuilderOS. Dates are the date the work landed on a branch, not a publication date.
 
+## [3.10.0] - 2026-12-01
+
+### Changed: the build runs the way a small team ships
+
+On a real run the plugin was switched off after ten days in phase 5: the build was too slow and nobody could tell where things stood. The project wrote its own light rules instead, and work went well from then on. Decided by Mario in the project thread: those rules become BuilderOS standards wherever they make sense.
+
+- **A slice is done when it works in the running app.** Every slice report carries `**Seen:**`, a screenshot or short video of the real flow (or the pull request with it), or "nothing to see: why" (gate 5.18).
+- **Tests where a break does damage.** A criterion touching one customer's data reaching another, money, an action leaving the product, a migration or outside text reaching a model gets its test first; the rest maps to `by hand: {capture}` (gate 5.1), and the model checks each such choice was harmless (new gate 5.20). Per slice only the tests of the files touched and the typecheck run; the whole suite after a batch of merges or in CI.
+- **One slice, one branch, one pull request**, a draft from the first commit, pushed every session; at most one helper agent, for long work, reporting every 30 minutes; one reviewer per pull request.
+- **The build track drops what belongs to the startup path:** interface review, quality checks, craft critique, performance budget and demo (5.9, 5.10, 5.12, 5.14, 5.15) are skipped, and the security review runs when the spec touches personal data, permissions or money. Its plan needs the person's go on the slices with their files; seams, risks and the plain-words summary where they help (5.6).
+- **Reports open with what to try**, then what is in progress, then what the person must do, in their language.
+- The per-message line mentions the code-before-plan rule only in phase 5.
+
+### Added: context that survives without the plugin
+
+- **End-of-turn check.** A Stop hook blocks once when code changed and `WORK.md` did not, naming what to update; `bos.mjs vendor --hooks` registers it in the project, so it runs with the plugin off. Other hosts follow the BuilderOS block in `AGENTS.md`, which now holds the start, work and stop routine and the build rules.
+- **Rules said once stay.** A standing rule the person states (always, never, remember this) goes into `AGENTS.md` or `PRODUCT.md` in the same turn, said in one line.
+- **One row, one session.** A `doing` row in `WORK.md` names the branch working on it, so parallel sessions pick different rows.
+
 ## [3.9.0] - 2026-11-30
 
 ### Added: a project manager built in, the work list
