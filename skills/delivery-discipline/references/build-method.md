@@ -163,3 +163,13 @@ Phase 5 is the one phase with a real prerequisite: something has to write code. 
 ## Another build toolchain
 
 Where a plan-then-test-then-review toolchain is present in this session, it may run loop steps 1 to 4; the criterion-to-test mapping, the scope-creep check and the instrumentation verification stay with the skill's procedure.
+
+## Closing checks
+
+The steps the build track skips (gate 5 says which) and the startup path runs before gate 5. Numbers follow the procedure in `SKILL.md`.
+
+9. **Look at what was built** (gates 5.9, 5.12). Capture the six states of the primary flow (only empty and error on the change track) at the widest and the narrowest width the ICP uses, with `ui.capture`, and compare each with the chosen version and the tokens. A difference is fixed, or recorded in the design with its reason. Then a **craft critique** from a fresh context (a separate agent given only the design, the voice, the captures and the reference screens; inline, a person who did not build it) against the interface details, on the eight aspects of gate 5.12; each finding is fixed or recorded. Each message in the design's Messages is sent to a test inbox or phone and captured under `**Messages received:**`. On the change track, steps 8 to 10c run only for what `SPEC.md` → `**Touches:**` calls in ([gate 5](../../gate-checks/references/gate-5-build.md), Change track). Done when `## Interface review` has an image or route per state and width, and `## Craft critique` every aspect with what happened.
+10. **Check security and speed** (gates 5.13, 5.14). A fresh context with the diff, the threat model and `TECH.md` reviews gate 5.13's five areas; findings are fixed or recorded. Then measure every budget in the spec's quality bar on the built product through `run-check`, and fix what is over. Done when `## Security review` has every area with what happened, and `## Performance` has every budget measured and met.
+10b. **Put it in the person's hands** (gate 5.17) per [production setup](../../release-ops/references/production-setup.md) step 7, recorded under `## Tried` with their words quoted. Done when every finding is fixed or recorded.
+10c. **Show it working** (gate 5.15, [feature demo](feature-demo.md)) on the build the person's findings left. Done when `## Demo` has its test, its passing run and its recording.
+

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Stop hook for BuilderOS: the script decides whether WORK.md fell behind the code; silent on any failure.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+[ -f ".builderos/WORK.md" ] || exit 0
+command -v node >/dev/null 2>&1 || exit 0
+node "${PLUGIN_ROOT}/scripts/bos.mjs" stop 2>/dev/null || exit 0

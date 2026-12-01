@@ -81,6 +81,10 @@ test('gate 5.18: every finished slice told the person what it did and what to op
   log('### 1 confirm\n**Did:** patients can confirm from the reminder.\n**Try:** soon');
   assert.match(p.gate(5, 'no-show')['5.18'].detail, /names nothing to open/);
   log('### 1 confirm\n**Did:** patients can confirm from the reminder.\n**How:** one link in the message.\n**Try:** http://localhost:3000/confirm\n**Next:** the flagged list.\n**Need from you:** nothing');
+  assert.match(p.gate(5, 'no-show')['5.18'].detail, /no "\*\*Seen:\*\*": a screenshot or a short video of it working/);
+  log('### 1 confirm\n**Did:** patients can confirm from the reminder.\n**Try:** http://localhost:3000/confirm\n**Seen:** `confirm.png`');
+  assert.match(p.gate(5, 'no-show')['5.18'].detail, /names confirm\.png, which is not there/);
+  log('### 1 confirm\n**Did:** patients can confirm from the reminder.\n**How:** one link in the message.\n**Try:** http://localhost:3000/confirm\n**Seen:** https://github.com/acme/no-show/pull/3\n**Next:** the flagged list.\n**Need from you:** nothing');
   assert.equal(p.gate(5, 'no-show')['5.18'].status, 'pass');
   p.edit(DIR + 'BRIEF.md', (md) => md.replace(/\*\*Building:\*\* \{[^\n]*\n\*\*Why:\*\* \{[^\n]*\n\*\*For:\*\* \{[^\n]*\n\*\*Done when:\*\* \{[^\n]*\n\*\*Not:\*\* \{[^\n]*\n/, THREAD + INTENT));
   p.run('page');
