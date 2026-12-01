@@ -2,6 +2,12 @@
 
 All notable changes to BuilderOS. Dates are the date the work landed on a branch, not a publication date.
 
+## [3.10.1] - 2026-12-01
+
+### Fixed: the light build keeps its net against regressions
+
+A screenshot proves a slice worked once; only checks a machine runs on every change prove it still works after the next fifty pull requests. Mario flagged it as fundamental. On the build track the guardrail and the automatic quality checks are back (5.8, 5.10: set up once as slice zero, then CI runs them, with an end-to-end test per primary flow that stays), and the interface is looked at in its hard states, empty and error at one width (5.9). Craft critique, performance budget and demo stay on the startup path.
+
 ## [3.10.0] - 2026-12-01
 
 ### Changed: the build runs the way a small team ships

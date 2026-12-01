@@ -76,7 +76,7 @@ const BOS = path.join(ROOT, '.builderos');
 const INIT_DIR = path.join(BOS, 'initiatives');
 
 // The BuilderOS release this script belongs to, stamped on every gate record. Kept equal to package.json by a test.
-const VERSION = '3.10.0';
+const VERSION = '3.10.1';
 const PHASES = ['Frame', 'Discover', 'Define', 'Ideate', 'Shape', 'Build', 'Ship', 'Learn'];
 const PHASE_SKILLS = ['problem-framing', 'research-methods', 'opportunity-mapping', 'ideation-methods', 'spec-writing', 'delivery-discipline', 'release-ops', 'outcome-review'];
 const ARTIFACTS = ['00-frame.md', '01-discovery.md', '02-definition.md', '03-solution-bet.md', '04-spec.md', '05-build-plan.md', '06-release.md', '07-outcome.md'];
@@ -1363,7 +1363,7 @@ function interfaceReview(plan, ctx) {
   const rows = rawRows(sec);
   const problems = [];
   // A change touches one screen: its hard states are enough. New screens are seen in all six states, at two widths.
-  const full = ctx.track !== 'change';
+  const full = !['change', 'build'].includes(ctx.track);
   const states = full ? STATES : ['empty', 'error'];
   const shots = new Map(), captured = new Set();
   for (const st of states) if (!rows.some((r) => new RegExp(st, 'i').test(r[0]))) problems.push(`no ${st} state reviewed`);
@@ -2148,9 +2148,11 @@ const TOUCH_KINDS = [
 ];
 const BY_HAND = /^\s*by hand:\s*/i;
 // The build track runs the build the way a small team ships: seen working per slice (5.18) and tried by the
-// people at the release stop. The checks below stay on the startup path, and 5.13 where the spec says data,
+// people at the release stop. The machine checks (5.8, 5.10) and the hard states of the screen (5.9, empty and
+// error at one width) stay, because a screenshot proves it worked once and only CI proves it still works. The
+// checks below stay on the startup path, and 5.13 where the spec says data,
 // permissions or money are touched (or says nothing).
-const BUILD_LIGHT = ['5.9', '5.10', '5.12', '5.14', '5.15'];
+const BUILD_LIGHT = ['5.12', '5.14', '5.15'];
 const CHANGE_SLIM = { 4: ['4.3', '4.5', '4.7', '4.8', '4.9', '4.10', '4.12', '4.15', '4.18', '4.19', '4.20', '4.21', '4.23'], 5: ['5.8', '5.9', '5.10', '5.11', '5.12', '5.13', '5.14', '5.15', '5.16', '5.17'] };
 const UI_FILE = /\.(tsx|jsx|vue|svelte|css|scss|html?)\b/i;
 const DATA_FILE = /migrat|schema|\.sql\b|prisma/i;
