@@ -55,12 +55,15 @@ test('on the build track a criterion with nothing to damage is tried by hand wit
   assert.notEqual(g.by['5.2'], 'fail', g.detail['5.2']);
 });
 
-test('the build track drops what belongs to the startup path and keeps the security review where money or data is touched', () => {
+test('the build track drops what belongs to the startup path, keeps the machine checks, and the security review where money or data is touched', () => {
   const root = buildTrack();
   write(root, '04-spec.md', SPEC('**Touches:** interface (the proposal page)\n'));
   write(root, '05-build-plan.md', PLAN(root, '| 2 | opens as a page | by hand: https://github.com/acme/proposals/pull/4 | pass |'));
   let g = gate(root, 5);
-  for (const id of ['5.9', '5.10', '5.12', '5.13', '5.14', '5.15']) assert.equal(g.by[id], 'skip', id);
+  for (const id of ['5.12', '5.13', '5.14', '5.15']) assert.equal(g.by[id], 'skip', id);
+  assert.notEqual(g.by['5.10'], 'skip', 'the machine checks in CI are the net against regressions');
+  assert.notEqual(g.by['5.8'], 'skip');
+  assert.equal(g.by['5.9'], 'fail', 'a screen is still looked at in its hard states');
   assert.equal(g.by['5.6'], 'pass', `no seams, risks or plain-words summary owed on the build track: ${g.detail['5.6']}`);
   assert.equal(g.by['5.18'], 'pass', g.detail['5.18']);
   write(root, '04-spec.md', SPEC('**Touches:** interface (the proposal page), money (the totals)\n'));
