@@ -102,5 +102,6 @@ stateDiagram-v2
 | Motion | {durations, reduced motion} |
 
 **Composition:** {grid, density, where the primary action sits}
+{or, on a change to an existing screen: one row whose File is design/before-after.html, per before-after.md → Recording It}
 {or, with no interface: **Visual direction:** not applicable, {reason}}
 ````

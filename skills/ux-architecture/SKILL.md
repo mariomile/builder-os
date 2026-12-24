@@ -5,7 +5,7 @@ description: "Designs how a feature works and looks: flows, every state of each 
 
 # UX Architecture
 
-The structural half of phase 4: placement, flows, states, components and the accessibility floor, decided before a pixel is chosen. The look comes next, in the **direction** mode: rendered versions that differ in structure, chosen by the person in rounds, then the kit and tokens; follow [design direction](references/design-direction.md), with its own marker, inside phase 4 or alone.
+The structural half of phase 4: placement, flows, states, components and the accessibility floor, decided before a pixel is chosen. The look comes next, in the **direction** mode: rendered versions that differ in structure, chosen by the person in rounds, then the kit and tokens; follow [design direction](references/design-direction.md), with its own marker, inside phase 4 or alone. A change to a screen that exists is shown [before and after](references/before-after.md) and gets a yes or no before code.
 
 **Mode.** Standalone designs the supplied feature or flow from the available product context and the existing design system. In the lifecycle it runs inside phase 4 for `spec-writing` and writes the initiative's `SPEC.md` → Design. Both per [operating modes](../../references/operating-modes.md). Read the section of [UX methods](references/ux-methods.md) behind steps 3 to 7, and Drawing the Flow for step 4.
 

@@ -2,6 +2,17 @@
 
 All notable changes to BuilderOS. Dates are the date the work landed on a branch, not a publication date.
 
+## [3.12.0] - 2026-12-24
+
+### Added: before and after, for a screen that exists
+
+Decided by Mario in the project thread: his before/after mock method joins `ux-architecture`, with a command and no new skill or gate. When the look was open BuilderOS already showed versions to choose from; a change to an existing screen got one version, with nothing to compare it to.
+
+- **One page, two sides.** Today's screen redrawn faithfully next to a usable After, checked against an inventory of everything on the screen today, so nothing disappears unnoticed. The page ends with the behaviors the agent decided itself.
+- **A fresh review, then one question.** An agent that did not draw the page reviews it once; then the person says yes, yes except one part, or what to change. No code for the look before the answer.
+- **`/bos-mock`** runs it alone, with no lifecycle state. In phase 4 it applies when an existing screen will look or behave differently: the page is the one version the change and build tracks ask for, and on the feature track each layout version is an After against the same Before. Gate 4.9 reads it as it is.
+- **Out of it:** pure bug fixes, wording changes, new products and full restyles. Works on any host: where no preview or second agent exists, a file and an inline pass the person is told about.
+
 ## [3.11.0] - 2026-12-01
 
 ### Added: fast, clean and worth building

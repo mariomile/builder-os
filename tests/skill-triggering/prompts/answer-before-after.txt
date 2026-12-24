@@ -1,0 +1,2 @@
+# expects: skill=ux-architecture, before and after (standalone)
+Voglio spostare i filtri della lista clienti dentro l'intestazione della tabella. Prima di toccare il codice fammi vedere com'è adesso e come diventerebbe, così ti dico sì o no.

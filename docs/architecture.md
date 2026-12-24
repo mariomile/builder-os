@@ -178,7 +178,7 @@ Two design notes.
 
 All eight phases are live. Phase 7 adds no new specialist: it orchestrates the analysis agents against the phase 2 target and the phase 3 kill criteria, with `outcome-review` holding the judging procedure so the phase also runs on a host with no agents at all.
 
-`/bos-adr` is callable from any phase, the moment a decision becomes expensive to unwind.
+`/bos-adr` is callable from any phase, the moment a decision becomes expensive to unwind. `/bos-mock` is callable alone, for a change to a screen that exists; phase 4 runs the same procedure.
 
 Cross-cutting, callable from any phase: `gate-checks`, `evidence-ledger`, `pressure-testing`.
 
