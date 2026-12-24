@@ -1,0 +1,2 @@
+# expects: skill=ux-architecture command=/bos-mock
+Fammi il prima e dopo della pagina impostazioni con le schede al posto della lista lunga, da cliccare, prima di svilupparla.

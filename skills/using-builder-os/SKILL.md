@@ -50,7 +50,7 @@ The briefing's Attention line covers what files decide; these need judgment, inf
 | Go-to-market, positioning, pricing and motion, which channel first, a launch plan, how the launch went | `go-to-market`, standalone |
 | Which stack, backend, database or hosting to use, and why | `system-design` (stack), standalone |
 | How the backend fits together, an API's contracts, timeouts and retries, whether it will scale, a security or threat-model review | `system-design`, standalone |
-| See design versions, choose a look or a design kit | `ux-architecture` (direction), standalone |
+| See design versions or before/after, choose a look or kit | `ux-architecture` (direction), standalone |
 | Business rules, states and transitions, data model, what a term means | `domain-model`, standalone |
 | Something is broken, regressed, slow or flaky | `bug-diagnosis`, standalone |
 | A video of a feature working, a demo for a pull request or a release, an end-to-end test that records | `delivery-discipline` (demo), standalone |

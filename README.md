@@ -195,7 +195,7 @@ You answer by code (`1A, 2C`). "Go with the recommendations" counts as a decisio
 
 **It watches while you work.** Before acting on a request mid-initiative, it checks it against recorded decisions, non-goals, the conditions earlier phases set, and the spec's out-of-scope list. It also notices when your decision has made `PRODUCT.md` or the roadmap wrong, when the request builds on an unvalidated assumption, and when more work is asked for on something whose result nobody has read or whose pilot never started. Each finding takes two lines and never blocks: you choose. The session briefing flags what the files show mechanically (see Project memory below).
 
-**The look, the stack and the bet are yours to pick.** Phase 3 lists at least eight raw ideas before converging, and you choose the bet. Phase 4 models the domain rules with you, shows at least three visual directions as pages you can open (two layout versions inside an existing design system), and turns every open stack layer into a decision card with cost, lock-in and the boring default among the options. The build then sticks to what was decided: a new framework or paid service mid-build stops the slice and comes back to you.
+**The look, the stack and the bet are yours to pick.** Phase 3 lists at least eight raw ideas before converging, and you choose the bet. Phase 4 models the domain rules with you, shows at least three visual directions as pages you can open (two layout versions inside an existing design system; a usable before/after page when a change touches a screen you already have), and turns every open stack layer into a decision card with cost, lock-in and the boring default among the options. The build then sticks to what was decided: a new framework or paid service mid-build stops the slice and comes back to you.
 
 **It asks what you want once, then shows you.** Every initiative opens with one round on your intent (who it is for, what done looks like, what it must not become), written in your words on top of the brief and checked at every request. You see the bet as clickable screens before anyone writes a spec, and every finished slice reports what it did and what you can open now. Design and the technical choices that shape the product are discussed with you in plain words; the details inside them the agent decides and tells you in a line.
 
@@ -222,6 +222,7 @@ Skills, agents and commands load with the `builder-os:` namespace. Commands disp
 /builder-os:bos-status      pipeline state on one screen
 /builder-os:bos-gate        run the current gate
 /builder-os:bos-review      product review: levers, stage, what to build next
+/builder-os:bos-mock        before/after of a screen you want to change, before any code
 /builder-os:bos-frame … /builder-os:bos-learn
 ```
 
@@ -248,7 +249,7 @@ Details and the per-host difference table: [`docs/hosts.md`](docs/hosts.md).
 
 **14 agents.** Claude Code adapters, none longer than 35 lines by contract. They name the skill they load and add only what a delegated context needs: role, Iron Law, context contract, reporting.
 
-**16 commands**, namespaced `/builder-os:bos-*` on Claude Code. Not sure which one? `/builder-os:bos-ask`.
+**17 commands**, namespaced `/builder-os:bos-*` on Claude Code. Not sure which one? `/builder-os:bos-ask`.
 
 A release plan ends with `## RELEASE READY`. `## SHIPPED` and advancement to LEARN require actual exposure evidence: status verified, an actual timestamp, environment, version and an observed result with a resolvable data/document source. Preparation does not authorize deployment.
 

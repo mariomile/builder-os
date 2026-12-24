@@ -23,7 +23,7 @@ This exists because a hardcoded tool name is wrong three ways at once: it breaks
 | `web.fetch` | Fetch and read a URL | any fetch tool |
 | `logs.query` | Read production errors, traces and timings, including a model's turns with their tool calls, latency and cost | Sentry, Datadog, the hosting provider's logs, an LLM tracing tool (Langfuse, LangSmith, …) |
 | `deploy.run` | Deploy the product to an environment (production, a preview) and read back its URL | the hosting provider's tool or CLI, a git push to a connected host, the CI deploy job |
-| `ui.render` | Show the user a rendered interface: a design version, a prototype screen | host previews and artifacts, design tools (Figma, Claude Design, v0), a browser screenshot of a local page |
+| `ui.render` | Show the user a rendered interface: a design version, a before/after page, a prototype screen | host previews and artifacts, design tools (Figma, Claude Design, v0), a browser screenshot of a local page |
 | `ui.capture` | Open the built product and capture a state of a screen as an image | a browser the host drives, an end-to-end runner's screenshots, the host's preview |
 | `ui.record` | Record a video of the running product while a flow is walked | an end-to-end runner's video (Playwright, Cypress), a browser the host drives and records, a screen recorder |
 | `diagram.render` | Lay a flow or a lifecycle out on a canvas the person can edit | tldraw, Excalidraw, FigJam, a host's diagram view |
